@@ -1,88 +1,23 @@
 import { useState, type FormEvent } from 'react'
+import GaugeDial from './GaugeDial'
 import './login.css'
 
-function ShieldIcon() {
+function GaugeMark() {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
       <path
-        d="M12 3.2 19.5 6v5.2c0 4.6-3.1 8.4-7.5 10.2-4.4-1.8-7.5-5.6-7.5-10.2V6L12 3.2Z"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      <path
-        d="m8.7 12.1 2.2 2.2 4.4-4.8"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function ScanIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-      <path
-        d="M4 8V5.8C4 4.8 4.8 4 5.8 4H8M16 4h2.2c1 0 1.8.8 1.8 1.8V8M20 16v2.2c0 1-.8 1.8-1.8 1.8H16M8 20H5.8c-1 0-1.8-.8-1.8-1.8V16"
+        d="M4 17a8 8 0 0 1 16 0"
         stroke="currentColor"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
       <path
-        d="M4.5 12h15"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeDasharray="2.5 3"
-      />
-    </svg>
-  )
-}
-
-function SparkIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-      <path
-        d="M12 3.5c.55 3.7 2.3 5.45 6 6-3.7.55-5.45 2.3-6 6-.55-3.7-2.3-5.45-6-6 3.7-.55 5.45-2.3 6-6Z"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M18.2 15.2c.25 1.7 1.1 2.55 2.8 2.8-1.7.25-2.55 1.1-2.8 2.8-.25-1.7-1.1-2.55-2.8-2.8 1.7-.25 2.55-1.1 2.8-2.8Z"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function HumanCheckIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-      <circle
-        cx="10"
-        cy="8"
-        r="3.2"
-        stroke="currentColor"
-        strokeWidth="1.6"
-      />
-      <path
-        d="M4 19.5c.6-3.1 2.8-4.8 6-4.8 1.1 0 2.1.25 2.9.75"
+        d="m12 17 4.2-5.6"
         stroke="currentColor"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
-      <path
-        d="m14.8 17.3 1.6 1.6 3.1-3.4"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <circle cx="12" cy="17" r="1.4" fill="currentColor" />
     </svg>
   )
 }
@@ -163,22 +98,10 @@ function ArrowIcon() {
   )
 }
 
-const features = [
-  {
-    icon: <ScanIcon />,
-    title: 'Scanner evidence, preserved',
-    description: 'ZAP and Nmap output stays raw and traceable.',
-  },
-  {
-    icon: <SparkIcon />,
-    title: 'AI-assisted interpretation',
-    description: 'Explanations, impact, and remediation grounded in the evidence.',
-  },
-  {
-    icon: <HumanCheckIcon />,
-    title: 'Human verification',
-    description: 'Only an assessor can confirm or reject a finding.',
-  },
+const specs = [
+  { number: '01', title: 'Evidence', detail: 'ZAP + Nmap' },
+  { number: '02', title: 'Interpretation', detail: 'AI-assisted' },
+  { number: '03', title: 'Decision', detail: 'Human assessor' },
 ]
 
 export default function LoginPage() {
@@ -193,57 +116,92 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="login-shell">
-      <section className="login-brand" aria-label="About SecureScan">
-        <div className="brand-top">
-          <span className="brand-mark">
-            <ShieldIcon />
-          </span>
-          <span className="brand-wordmark">
-            <span>RM Woodworks</span>
-            <strong>SecureScan</strong>
-          </span>
-        </div>
+    <main className="gauge-shell">
+      <section className="gauge-intro" aria-label="About GAUGE">
+        <header className="intro-top">
+          <div className="brand-lockup">
+            <span className="brand-sigil">
+              <GaugeMark />
+            </span>
+            <span className="brand-text">
+              <strong>GAUGE</strong>
+              <span>RM Woodworks</span>
+            </span>
+          </div>
+          <span className="unit-tag">Unit 01 / RM-WW</span>
+        </header>
 
-        <div className="brand-copy">
-          <p className="brand-kicker">AI-assisted security assessment</p>
-          <h1>Find the risk. Keep the judgment human.</h1>
-          <p className="brand-lead">
-            A centralized workspace for assessing the RM Woodworks ERP — import
-            scanner evidence, interpret it with AI, and verify every finding
-            before it is confirmed.
+        <div className="intro-main">
+          <p className="kicker">AI-assisted security assessment</p>
+          <h1 className="intro-title">
+            Measure the risk.
+            <br />
+            <em>Verify</em> the finding.
+          </h1>
+          <p className="intro-lead">
+            GAUGE turns OWASP ZAP and Nmap evidence into a readable risk
+            picture — then hands the final call to a human assessor.
           </p>
 
-          <ul className="brand-points">
-            {features.map((feature) => (
-              <li key={feature.title}>
-                <span className="point-icon">{feature.icon}</span>
-                <div>
-                  <strong>{feature.title}</strong>
-                  <span>{feature.description}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="dial-block">
+            <div className="dial-meta">
+              <span>Risk posture</span>
+              <span>Illustrative</span>
+            </div>
+            <GaugeDial />
+            <div className="dial-readout">
+              <div className="readout-index">
+                <strong>72</strong>
+                <span>Index</span>
+              </div>
+              <div className="readout-copy">
+                <span className="status-pill">
+                  <span className="status-dot" aria-hidden="true" />
+                  Elevated
+                </span>
+                <p>
+                  Awaiting human verification before any finding is confirmed.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="brand-footer">
-          <span className="brand-pill">
-            <LockIcon />
-            Authorized assessment use only
+        <footer className="intro-foot">
+          <div className="spec-list">
+            {specs.map((spec) => (
+              <div className="spec" key={spec.number}>
+                <span className="spec-no">{spec.number}</span>
+                <span>
+                  <strong>{spec.title}</strong>
+                  <small>{spec.detail}</small>
+                </span>
+              </div>
+            ))}
+          </div>
+          <span className="calibration">
+            Calibrated for authorized testing only
           </span>
-          <p>RM Woodworks · AI-Integrated Security</p>
-        </div>
+        </footer>
       </section>
 
-      <section className="login-panel" aria-labelledby="login-heading">
-        <span className="preview-badge">UI preview</span>
+      <section className="gauge-access" aria-labelledby="access-title">
+        <div className="access-top">
+          <span className="terminal-label">Assessor terminal</span>
+          <span className="preview-tag">UI preview</span>
+        </div>
 
-        <div className="login-card">
-          <div className="login-heading">
-            <p className="eyebrow">Assessor access</p>
-            <h2 id="login-heading">Welcome back</h2>
-            <p>Sign in to open the security assessment workspace.</p>
+        <div className="access-card">
+          <div className="card-rail">
+            <span className="rail-led" aria-hidden="true" />
+            <span>Access control</span>
+            <span className="rail-code">GA-01</span>
+          </div>
+
+          <div className="access-heading">
+            <p className="eyebrow">Secure entry</p>
+            <h2 id="access-title">Sign in to GAUGE</h2>
+            <p>Open the assessment workspace for the RM Woodworks ERP.</p>
           </div>
 
           <form className="login-form" onSubmit={handleSubmit} noValidate>
@@ -260,11 +218,11 @@ export default function LoginPage() {
             </div>
 
             <div className="field">
-              <div className="field-label-row">
+              <div className="field-head">
                 <label htmlFor="password">Password</label>
                 <button
                   type="button"
-                  className="link-button"
+                  className="text-link"
                   onClick={() =>
                     setNotice('Password recovery is not connected yet.')
                   }
@@ -272,7 +230,7 @@ export default function LoginPage() {
                   Forgot password?
                 </button>
               </div>
-              <div className="password-wrap">
+              <div className="password-field">
                 <input
                   id="password"
                   name="password"
@@ -283,22 +241,26 @@ export default function LoginPage() {
                 />
                 <button
                   type="button"
-                  className="password-toggle"
+                  className="visibility-toggle"
                   onClick={() => setShowPassword((visible) => !visible)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
                 >
                   {showPassword ? <EyeOffIcon /> : <EyeIcon />}
                 </button>
               </div>
             </div>
 
-            <label className="remember">
-              <input type="checkbox" name="remember" />
-              <span>Keep me signed in on this device</span>
-            </label>
+            <div className="form-row">
+              <label className="check">
+                <input type="checkbox" name="remember" />
+                <span>Keep me signed in</span>
+              </label>
+              <span className="session-note">Preview — no data sent</span>
+            </div>
 
-            <button type="submit" className="submit-button">
-              Sign in
+            <button type="submit" className="primary-button">
+              <span>Enter workspace</span>
               <ArrowIcon />
             </button>
 
@@ -309,17 +271,17 @@ export default function LoginPage() {
             ) : null}
           </form>
 
-          <div className="login-meta">
-            <span className="meta-dot" aria-hidden="true" />
+          <div className="card-foot">
+            <LockIcon />
             <p>
-              Authentication is not connected yet. The Laravel API will handle
-              sign-in in a later step.
+              Authorized assessors only. Authentication will be connected to the
+              Laravel API in a later step.
             </p>
           </div>
         </div>
 
-        <footer className="login-footer">
-          <span>RM Woodworks · SecureScan</span>
+        <footer className="access-foot">
+          <span>RM Woodworks · GAUGE</span>
           <span>CS24L — 4754</span>
         </footer>
       </section>

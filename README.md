@@ -1,13 +1,13 @@
-# RM Woodworks: AI-Integrated Security
+# RM Woodworks: GAUGE
 
-AI-assisted security assessment platform for the RM Woodworks ERP inventory application.
+GAUGE is an AI-assisted security assessment platform for the RM Woodworks ERP inventory application.
 
 The repository is a monorepo with two applications:
 
 - `backend/` — Laravel REST API (PHP)
 - `frontend/` — React single-page application (Vite)
 
-> **Status:** the React frontend is scaffolded (Vite + TypeScript) with a non-functional login screen. The Laravel backend is still a folder skeleton.
+> **Status:** the React frontend is scaffolded (Vite + TypeScript) with the GAUGE sign-in screen as a non-functional UI preview. The Laravel backend is still a folder skeleton.
 
 ---
 
@@ -24,6 +24,24 @@ The repository is a monorepo with two applications:
 | Deployment | Docker / Render | Hosting and demo environment |
 
 Plain CSS is the default styling approach. TypeScript is the recommended frontend language; the structure also works with plain JavaScript if the team prefers it.
+
+## Design system
+
+The GAUGE sign-in screen uses exactly three color families and three typefaces.
+
+| Color token | Value | Role |
+|---|---|---|
+| `--ink` | `#171b18` | Primary text, dark assessor terminal |
+| `--paper` | `#f3eee2` | Light canvas, text on dark surfaces |
+| `--brass` | `#c18a3f` | Accent, gauge marks, primary action |
+
+| Typeface | Role |
+|---|---|
+| Fraunces | Display headlines and brand wordmark |
+| Inter | Interface copy, labels, and controls |
+| JetBrains Mono | Technical labels, readouts, and metadata |
+
+The visual language is a precision measuring instrument: gauge ticks, calibration marks, a cream paper surface, and a dark control terminal. Keep future screens on the same three-color / three-typeface system.
 
 ---
 
@@ -176,7 +194,7 @@ npm install
 npm run dev
 ```
 
-The current screen is a login UI preview. The form does not call an API yet; submitting it only displays a notice that authentication is not connected.
+The current screen is the GAUGE sign-in UI preview. The form does not call an API yet; submitting it only displays a notice that authentication is not connected.
 
 ## Next step: scaffold the Laravel backend
 

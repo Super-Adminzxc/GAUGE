@@ -1,23 +1,21 @@
 :root {
   color-scheme: light;
-  font-family: "Segoe UI", "Inter", system-ui, -apple-system, BlinkMacSystemFont,
-    sans-serif;
+  font-family: var(--font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+  /* Three typefaces */
+  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia,
     serif;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
 
-  --brand: #14352a;
-  --brand-deep: #0b211a;
-  --amber: #c98a3c;
-  --cream: #f5efe3;
-  --paper: #fffdf8;
-  --ink: #1c211d;
-  --muted: #6c716b;
-  --line: #ddd5c6;
+  /* Three color families */
+  --ink: #171b18;
+  --paper: #f3eee2;
+  --brass: #c18a3f;
 }
 
 * {
@@ -26,14 +24,14 @@
 
 html {
   min-width: 320px;
-  background: var(--cream);
+  background: var(--paper);
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background: var(--cream);
+  background: var(--paper);
   color: var(--ink);
 }
 
@@ -52,4 +50,9 @@ a {
 
 #root {
   min-height: 100vh;
+}
+
+::selection {
+  background: var(--brass);
+  color: var(--ink);
 }
