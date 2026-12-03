@@ -7,6 +7,7 @@ import './styles/gauge.css';
 import './styles/landing.css';
 import './styles/login.css';
 import './styles/workspace.css';
+import './styles/app.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

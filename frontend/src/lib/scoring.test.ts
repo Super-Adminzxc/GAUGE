@@ -39,6 +39,18 @@ describe('computeScore', () => {
     expect(computeScore([make('High', 'Confirmed'), make('Medium', 'Confirmed')])).toBe(77);
   });
 
+  it('a Confirmed finding that is remediated to Fixed no longer deducts (app instructions §3)', () => {
+    expect(computeScore([{ severity: 'High', status: 'Confirmed', remediation: { owner: '', dueDate: '', status: 'Fixed', retestNote: 'retested' } }])).toBe(100);
+    // Pending/Rejected are unaffected by remediation status.
+    expect(computeScore([{ severity: 'High', status: 'Pending', remediation: { owner: '', dueDate: '', status: 'Open' } }])).toBe(100);
+  });
+
+  it('non-Fixed remediation states on a Confirmed finding still deduct', () => {
+    for (const status of ['Open', 'In progress', 'Ready for retest'] as const) {
+      expect(computeScore([{ severity: 'Medium', status: 'Confirmed', remediation: { owner: '', dueDate: '', status } }])).toBe(92);
+    }
+  });
+
   it('clamps at zero', () => {
     expect(
       computeScore([make('Critical', 'Confirmed'), make('Critical', 'Confirmed'), make('Critical', 'Confirmed')]),
@@ -73,6 +85,15 @@ describe('computeScore', () => {
     it('rejecting F-002 returns to 85', () => {
       const rejected = findings.map((f) => (f.id === 'F-002' ? { ...f, status: 'Rejected' as const } : f));
       expect(computeScore(rejected)).toBe(85);
+    });
+
+    it('confirming F-002 then marking it Fixed returns to 85', () => {
+      const confirmedF2 = confirmed('F-002');
+      expect(computeScore(confirmedF2)).toBe(77);
+      const fixedF2 = confirmedF2.map((f) =>
+        f.id === 'F-002' ? { ...f, remediation: { owner: '', dueDate: '', status: 'Fixed' as const, retestNote: 'retested' } } : f,
+      );
+      expect(computeScore(fixedF2)).toBe(85);
     });
 
     it('confirming all four gives 66, At risk', () => {

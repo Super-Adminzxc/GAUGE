@@ -7,6 +7,7 @@ interface HeaderConfig {
   action: { label: string; to: string };
 }
 
+/** Shared header §6 — same on every route. */
 function configFor(pathname: string): HeaderConfig {
   if (pathname === '/login') {
     return { breadcrumb: 'measure · analyze · verify', action: { label: 'Back', to: '/' } };
@@ -21,8 +22,6 @@ export function Header() {
   const location = useLocation();
   const navigate = useNavigate();
   const { signOut } = useSession();
-  // Landing `/` uses its own sticky navbar (landing replaces §6 landing header).
-  if (location.pathname === '/') return null;
 
   const config = configFor(location.pathname);
   const isSignOut = location.pathname === '/workspace';
