@@ -21,6 +21,9 @@ export function Header() {
   const location = useLocation();
   const navigate = useNavigate();
   const { signOut } = useSession();
+  // Landing `/` uses its own sticky navbar (landing replaces §6 landing header).
+  if (location.pathname === '/') return null;
+
   const config = configFor(location.pathname);
   const isSignOut = location.pathname === '/workspace';
 
