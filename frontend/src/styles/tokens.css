@@ -1,0 +1,52 @@
+:root {
+  /* Color tokens — GAUGE Frontend Instructions §2 */
+  --bg: #0b0e13;
+  --surface: #121721;
+  --surface-active: #171d29;
+  --line: #222936;
+  --border: #2a3342;
+  --border-strong: #3a4456;
+  --input-border: #364154;
+  --track: #1d2430;
+  --text: #eef1f5;
+  --text-2: #aab4c3;
+  --text-3: #8d99ab;
+  --accent: #ffb224;
+  --on-accent: #14100a;
+  --good: #3dd6a5;
+  --danger: #ff6b6b;
+  --high: #ff8a8a;
+  --low: #8fbcff;
+  --ai: #8fbcff;
+  --ai-border: #4a6fa5;
+
+  /* Severity (always paired with the severity word) */
+  --sev-critical: #ff6b6b;
+  --sev-high: #ff8a8a;
+  --sev-medium: #ffb224;
+  --sev-low: #8fbcff;
+  --sev-informational: #aab4c3;
+
+  /* Typography */
+  --font-ui: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
+
+  /* Shape */
+  --radius: 4px;
+  --radius-panel: 6px;
+
+  /* Layout */
+  --max-width: 1280px;
+  --header-height: 64px;
+}
+
+/* Score tones (§4) */
+.score-strong {
+  --score-tone: var(--good);
+}
+.score-attention {
+  --score-tone: var(--accent);
+}
+.score-risk {
+  --score-tone: var(--danger);
+}

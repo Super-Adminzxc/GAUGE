@@ -1,0 +1,118 @@
+.login-page {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem;
+  background-color: var(--bg);
+  background-image: repeating-radial-gradient(circle at 50% 110%, transparent 0 79px, #1a212c 79px 80px);
+}
+
+.login-panel {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius-panel);
+  padding: 2rem 1.75rem;
+}
+
+.login-title {
+  margin: 0 0 0.375rem;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.login-subtitle {
+  margin: 0 0 1.5rem;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.field input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0.625rem 0.75rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+  font-size: 15px;
+}
+
+.field input::placeholder {
+  color: var(--text-3);
+}
+
+.password-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.password-wrap input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.btn-show {
+  flex: none;
+  min-height: 46px;
+  min-width: 64px;
+  padding: 0 0.75rem;
+  background: transparent;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn-show:hover {
+  color: var(--text);
+  background: var(--surface-active);
+}
+
+.field-error {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.btn-signin {
+  width: 100%;
+  min-height: 48px;
+  font-size: 15px;
+}
+
+.login-note {
+  margin: 1.25rem 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+}

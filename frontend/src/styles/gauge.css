@@ -1,0 +1,12 @@
+.posture-gauge {
+  width: 100%;
+  height: auto;
+  max-width: 400px;
+}
+
+/* Disable needle transition under reduced motion (§4). Inline style needs !important. */
+@media (prefers-reduced-motion: reduce) {
+  .posture-gauge g {
+    transition: none !important;
+  }
+}
