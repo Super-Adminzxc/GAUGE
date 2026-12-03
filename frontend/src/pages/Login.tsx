@@ -3,11 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { useSession } from '../auth/SessionContext';
 
 const ERROR_MESSAGE = 'Enter a valid email address and password.';
-const SUBMIT_DELAY_MS = 1000;
 
 // Simple, strict-enough email shape check for a prototype.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * Sign in. Proper login auth is not connected yet: a well-formed email and a
+ * non-empty password go straight inside to /workspace. No credentials are
+ * checked and nothing (especially not the password) is stored.
+ */
 export function Login() {
   const { signIn } = useSession();
   const navigate = useNavigate();
@@ -16,11 +20,9 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
 
     const validEmail = EMAIL_RE.test(email.trim());
     const validPassword = password.length > 0;
@@ -31,14 +33,12 @@ export function Login() {
     }
 
     setError('');
-    setSubmitting(true);
-    // Prototype: any valid email and password will work. Nothing is stored.
-    await new Promise((resolve) => window.setTimeout(resolve, SUBMIT_DELAY_MS));
     // Never store the password. Clear it from component state before leaving.
     setPassword('');
+    // Prototype: any valid email and password will work. Nothing is stored.
+    // No proper login auth yet — go straight inside to the app.
     signIn();
-    setSubmitting(false);
-    navigate('/workspace');
+    navigate('/app/overview');
   }
 
   return (
@@ -104,8 +104,8 @@ export function Login() {
             </p>
           ) : null}
 
-          <button type="submit" className="btn btn-primary btn-signin" disabled={submitting}>
-            {submitting ? 'Signing in…' : 'Sign In'}
+          <button type="submit" className="btn btn-primary btn-signin">
+            Sign In
           </button>
         </form>
 

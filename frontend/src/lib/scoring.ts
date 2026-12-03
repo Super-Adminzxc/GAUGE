@@ -12,17 +12,23 @@ export const SEVERITY_WEIGHTS: Record<Severity, number> = {
 /** Only human-confirmed findings deduct. Pending and Rejected deduct nothing. */
 export const DEDUCTING_STATUS: Status = 'Confirmed';
 
+/** A Confirmed finding that has been remediated to "Fixed" no longer deducts. */
+export const FIXED_REMEDIATION = 'Fixed' as const;
+
 export const MAX_SCORE = 100;
 export const STARTING_SCORE = MAX_SCORE;
 
+type Scorable = Pick<Finding, 'severity' | 'status'> & { remediation?: Finding['remediation'] };
+
 /**
- * score = max(0, 100 - sum of weights of CONFIRMED findings)
- * Core rule: AI analysis never confirms a vulnerability; only a human verdict
- * changes a finding's status and the posture score.
+ * score = max(0, 100 - sum of weights of CONFIRMED findings that are not Fixed).
+ * GAUGE App Instructions §3. Core rule: AI analysis never confirms a vulnerability;
+ * only a human verdict changes a finding's status, and only an assessor marks Fixed.
  */
-export function computeScore(findings: readonly Pick<Finding, 'severity' | 'status'>[]): number {
+export function computeScore(findings: readonly Scorable[]): number {
   const deducted = findings.reduce((sum, finding) => {
     if (finding.status !== DEDUCTING_STATUS) return sum;
+    if (finding.remediation?.status === FIXED_REMEDIATION) return sum;
     return sum + (SEVERITY_WEIGHTS[finding.severity] ?? 0);
   }, 0);
   return Math.max(0, MAX_SCORE - deducted);
