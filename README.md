@@ -1,13 +1,13 @@
-# RM Woodworks: AI-Integrated Security
+# RM Woodworks: GAUGE
 
-AI-assisted security assessment platform for the RM Woodworks ERP inventory application.
+GAUGE is an AI-assisted security assessment platform for the RM Woodworks ERP inventory application.
 
 The repository is a monorepo with two applications:
 
 - `backend/` — Laravel REST API (PHP)
 - `frontend/` — React single-page application (Vite)
 
-> **Status:** repository skeleton. Framework files (`composer.json`, `package.json`, `vite.config.*`, etc.) are added when the applications are scaffolded. The folders below define the intended organization from the project proposal.
+> **Status:** the React frontend is scaffolded (Vite + TypeScript) with the GAUGE sign-in screen as a non-functional UI preview. The Laravel backend is still a folder skeleton.
 
 ---
 
@@ -24,6 +24,24 @@ The repository is a monorepo with two applications:
 | Deployment | Docker / Render | Hosting and demo environment |
 
 Plain CSS is the default styling approach. TypeScript is the recommended frontend language; the structure also works with plain JavaScript if the team prefers it.
+
+## Design system
+
+The GAUGE sign-in screen uses exactly three color families and three typefaces.
+
+| Color token | Value | Role |
+|---|---|---|
+| `--ink` | `#171b18` | Primary text, dark assessor terminal |
+| `--paper` | `#f3eee2` | Light canvas, text on dark surfaces |
+| `--brass` | `#c18a3f` | Accent, gauge marks, primary action |
+
+| Typeface | Role |
+|---|---|
+| Fraunces | Display headlines and brand wordmark |
+| Inter | Interface copy, labels, and controls |
+| JetBrains Mono | Technical labels, readouts, and metadata |
+
+The visual language is a precision measuring instrument: gauge ticks, calibration marks, a cream paper surface, and a dark control terminal. Keep future screens on the same three-color / three-typeface system.
 
 ---
 
@@ -166,28 +184,35 @@ ZAP JSON import → findings dashboard → AI interpretation → AI remediation
 
 ---
 
-## Next step: scaffold the frameworks
+## Frontend quick start
 
-The skeleton is committed first so the folder plan is visible. Framework installers expect an empty target, so scaffold into a temporary folder and merge it in (or delete the placeholder folders first and recreate them after scaffolding).
+The React app is already scaffolded. Install dependencies and start Vite:
 
 ```powershell
-# Backend
+cd frontend
+npm install
+npm run dev
+```
+
+The current screen is the GAUGE sign-in UI preview. The form does not call an API yet; submitting it only displays a notice that authentication is not connected.
+
+## Next step: scaffold the Laravel backend
+
+The backend is still a folder skeleton. Framework installers expect an empty target, so scaffold into a temporary folder and merge it in:
+
+```powershell
 composer create-project laravel/laravel backend-tmp
 Copy-Item backend-tmp\* backend -Recurse -Force
 Remove-Item backend-tmp -Recurse -Force
-
-# Frontend
-npm create vite@latest frontend-tmp -- --template react-ts
-Copy-Item frontend-tmp\* frontend -Recurse -Force
-Remove-Item frontend-tmp -Recurse -Force
 ```
 
 After scaffolding:
 
 1. Configure MySQL in `backend/.env` and run `php artisan migrate`.
-2. Add the CORS / API base URL for the React app in `frontend/.env`.
-3. Add the Gemini key to `backend/.env` only.
-4. Implement the MVP vertical slice before adding live Nmap/ZAP execution.
+2. Set `QUEUE_CONNECTION=database` and `CACHE_STORE=file` (or `database`) so no Redis service is needed.
+3. Add the CORS / API base URL for the React app in `frontend/.env`.
+4. Add the Gemini key to `backend/.env` only.
+5. Implement the MVP vertical slice before adding live Nmap/ZAP execution.
 
 ---
 
