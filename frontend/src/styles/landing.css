@@ -397,7 +397,7 @@ html {
 
 .how-item {
   padding: 1.25rem;
-  background: var(--surface);
+  background: var(--bg);
   border-left: 1px solid var(--line);
   border-top: 1px solid var(--line);
 }
@@ -1178,6 +1178,31 @@ html {
   font-size: 13px;
   color: var(--text-3);
 }
+
+/* ============ Squares with sub-grid background (single fixed layer) ============ */
+:root {
+  --subgrid-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='204' height='204'%3E%3Cpath d='M0 0H204V204H0Z' fill='none' stroke='black' stroke-width='3.2'/%3E%3Cpath d='M51 0V204M0 51H204M102 0V204M0 102H204M153 0V204M0 153H204' fill='none' stroke='black' stroke-width='1.4' stroke-opacity='.35'/%3E%3C/svg%3E");
+}
+
+html { background: #09080D; }
+body { background: transparent; }
+
+.page-grid { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.page-grid::before, .page-grid::after {
+  content: ""; position: absolute; inset: 0;
+}
+.page-grid::before {
+  background: linear-gradient(135deg, #C4B5FD 0%, #8B5CF6 35%, #5B21B6 70%, #2E1065 100%);
+  opacity: .07;
+  -webkit-mask: var(--subgrid-img) center top / 204px 204px repeat;
+  mask: var(--subgrid-img) center top / 204px 204px repeat;
+}
+.page-grid::after { background: linear-gradient(transparent 45%, #09080D 100%); }
+
+/* dark-black landing sections reveal the single fixed grid; grey sections stay solid */
+.landing-section:not(.landing-section-alt) { background: transparent; }
+/* capabilities section: transparent (dark) background */
+#capabilities { background: transparent; }
 
 /* ============ scroll reveal ============ */
 .reveal {

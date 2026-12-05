@@ -187,6 +187,7 @@ export function Landing() {
 
   return (
     <>
+      <div className="page-grid" aria-hidden="true" />
       <LandingNavbar />
       <main id="top" className="landing">
         {/* ---- 2. Hero ---- */}
@@ -267,7 +268,7 @@ export function Landing() {
         </section>
 
         {/* ---- 3. Overview ---- */}
-        <section id="overview" className="landing-section" aria-labelledby="overview-title">
+        <section id="overview" className="landing-section landing-section-alt" aria-labelledby="overview-title">
           <div className="section-inner">
             <Reveal className="section-head">
               <p className="section-kicker">Overview</p>
@@ -312,7 +313,7 @@ export function Landing() {
         </section>
 
         {/* ---- 4. Capabilities ---- */}
-        <section id="capabilities" className="landing-section landing-section-alt" aria-labelledby="capabilities-title">
+        <section id="capabilities" className="landing-section" aria-labelledby="capabilities-title">
           <div className="section-inner">
             <Reveal className="section-head">
               <p className="section-kicker">Capabilities</p>
