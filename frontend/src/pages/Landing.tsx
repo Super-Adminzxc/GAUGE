@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { PostureGauge } from '../components/PostureGauge';
+import { HeroGauge } from '../components/HeroGauge';
 import { LandingNavbar } from '../components/LandingNavbar';
 import { FaqAccordion } from '../components/FaqAccordion';
 import { CapabilityIcon } from '../components/CapabilityIcon';
@@ -210,7 +210,7 @@ export function Landing() {
           </div>
 
           <div className="hero-gauge">
-            <PostureGauge score={gaugeScore} tone={gaugeTone} />
+            <HeroGauge score={gaugeScore} tone={gaugeTone} />
             <div className="hero-score">
               <span className="hero-score-value" aria-live="polite">
                 {gaugeScore}
