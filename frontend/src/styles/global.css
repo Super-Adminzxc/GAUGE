@@ -100,8 +100,8 @@ input {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #ffc14d;
-  border-color: #ffc14d;
+  background: color-mix(in srgb, var(--accent) 82%, var(--text));
+  border-color: color-mix(in srgb, var(--accent) 82%, var(--text));
 }
 
 .btn-secondary {
@@ -194,7 +194,7 @@ input {
 }
 
 .status-pending {
-  color: var(--accent);
+  color: var(--medium);
 }
 .status-confirmed {
   color: var(--high);

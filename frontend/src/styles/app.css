@@ -1132,7 +1132,7 @@
 .btn-danger {
   background: var(--danger);
   border-color: var(--danger);
-  color: #14100a;
+  color: var(--on-accent);
 }
 .btn-sm {
   min-height: 36px;

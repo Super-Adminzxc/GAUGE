@@ -1,31 +1,33 @@
 :root {
-  /* Color tokens — GAUGE Frontend Instructions §2 */
-  --bg: #0b0e13;
-  --surface: #121721;
-  --surface-active: #171d29;
-  --line: #222936;
-  --border: #2a3342;
-  --border-strong: #3a4456;
-  --input-border: #364154;
-  --track: #1d2430;
-  --text: #eef1f5;
-  --text-2: #aab4c3;
-  --text-3: #8d99ab;
-  --accent: #ffb224;
-  --on-accent: #14100a;
+  /* Color tokens — GAUGE Frontend Instructions §2 (overridden 2026-12-05) */
+  --bg: #09080d;
+  --alt-section: #100e17;
+  --surface: #171421;
+  --surface-active: #211c31;
+  --line: #2c273d;
+  --border: #2c273d;
+  --border-strong: #433b5c;
+  --input-border: #433b5c;
+  --track: #2c273d;
+  --text: #f4f2fa;
+  --text-2: #ada8c0;
+  --text-3: #948ea8;
+  --accent: #a78bfa;
+  --on-accent: #140b2e;
+  --medium: #fde047;
   --good: #3dd6a5;
-  --danger: #ff6b6b;
-  --high: #ff8a8a;
-  --low: #8fbcff;
-  --ai: #8fbcff;
-  --ai-border: #4a6fa5;
+  --danger: #ff7a7a;
+  --high: #ff7a7a;
+  --low: #ada8c0;
+  --ai: #c4b5fd;
+  --ai-border: #7c6bc4;
 
   /* Severity (always paired with the severity word) */
-  --sev-critical: #ff6b6b;
-  --sev-high: #ff8a8a;
-  --sev-medium: #ffb224;
-  --sev-low: #8fbcff;
-  --sev-informational: #aab4c3;
+  --sev-critical: var(--danger);
+  --sev-high: var(--high);
+  --sev-medium: var(--medium);
+  --sev-low: var(--low);
+  --sev-informational: var(--text-2);
 
   /* Typography */
   --font-ui: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
