@@ -2,6 +2,8 @@ import { scoreTone, TONE_COLORS } from '../lib/scoring';
 
 interface PostureGaugeProps {
   score: number;
+  /** Optional tone override; defaults to the shared score tone. */
+  tone?: string;
   /** Rendered size; viewBox keeps geometry identical. */
   className?: string;
 }
@@ -10,9 +12,9 @@ interface PostureGaugeProps {
  * <PostureGauge score={number} /> — exact geometry from instructions §4.
  * Needle transition is disabled under prefers-reduced-motion (global CSS).
  */
-export function PostureGauge({ score, className }: PostureGaugeProps) {
+export function PostureGauge({ score, tone: toneOverride, className }: PostureGaugeProps) {
   const clamped = Math.max(0, Math.min(100, score));
-  const tone = TONE_COLORS[scoreTone(clamped)];
+  const tone = toneOverride ?? TONE_COLORS[scoreTone(clamped)];
 
   return (
     <svg

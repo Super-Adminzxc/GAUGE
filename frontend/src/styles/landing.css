@@ -262,6 +262,73 @@ html {
   color: var(--text-2);
 }
 
+.gauge-presets {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.gauge-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.gauge-preset:hover {
+  filter: brightness(1.2);
+}
+
+.gauge-preset-risk {
+  color: var(--danger);
+}
+
+.gauge-preset-attention {
+  color: var(--medium);
+}
+
+.gauge-preset-strong {
+  color: var(--good);
+}
+
+.gauge-preset-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.gauge-preset input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* Filled center: a real element rendered ONLY when active.
+   No pseudo-elements, no opacity tricks, no reliance on :checked. */
+.gauge-preset-dot {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  pointer-events: none;
+}
+
 .sample-reading {
   margin: 0;
   font-family: var(--font-mono);
@@ -985,8 +1052,25 @@ html {
   align-items: center;
 }
 
+/* Match the hero's text rhythm, but keep the CTA centered. */
+.cta-inner .section-kicker {
+  margin-bottom: 1rem;
+}
+
+.cta-inner .section-title {
+  margin-bottom: 1rem;
+}
+
+.cta-inner .section-lead {
+  margin-bottom: 1.5rem;
+}
+
 .cta-inner .hero-actions {
   justify-content: center;
+}
+
+.cta-inner .sample-tag {
+  margin-top: 1.5rem;
 }
 
 /* ============ 13. Footer ============ */

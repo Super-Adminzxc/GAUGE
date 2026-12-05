@@ -1,16 +1,41 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PostureGauge } from '../components/PostureGauge';
 import { LandingNavbar } from '../components/LandingNavbar';
-import { ProductPreview } from '../components/ProductPreview';
 import { FaqAccordion } from '../components/FaqAccordion';
 import { CapabilityIcon } from '../components/CapabilityIcon';
 import { Reveal } from '../components/Reveal';
 import { Logo } from '../components/Logo';
 import { useSession } from '../auth/SessionContext';
-import { computeScore, scoreBand, SEVERITY_WEIGHTS } from '../lib/scoring';
-import { findings, SAMPLE_DATA_LABEL } from '../data/sample';
+import { scoreBand, SEVERITY_WEIGHTS } from '../lib/scoring';
+import type { ScoreBand } from '../lib/scoring';
 
-const SAMPLE_SCORE = computeScore(findings);
+// Default posture when no preset is selected. Landing is a pure design:
+// a literal value, nothing pulled in from inside data or computed from findings.
+const SAMPLE_SCORE = 99;
+
+const BAND_TONES: Record<ScoreBand, string> = {
+  Strong: 'var(--good)',
+  'Needs attention': 'var(--medium)',
+  'At risk': 'var(--danger)',
+};
+
+const BAND_CLASSES: Record<ScoreBand, string> = {
+  Strong: 'gauge-preset-strong',
+  'Needs attention': 'gauge-preset-attention',
+  'At risk': 'gauge-preset-risk',
+};
+
+/** Inclusive random integer. */
+function randomInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+const GAUGE_PRESETS: Array<{ label: string; min: number; max: number; band: ScoreBand }> = [
+  { label: '0–69', min: 0, max: 69, band: 'At risk' },
+  { label: '70–89', min: 70, max: 89, band: 'Needs attention' },
+  { label: '90–100', min: 90, max: 100, band: 'Strong' },
+];
 
 const HOW_IT_WORKS = [
   {
@@ -119,7 +144,6 @@ function FooterLink({ to, label }: { to: string; label: string }) {
 
 const FOOTER_PLATFORM = [
   { label: 'Capabilities', to: '#capabilities' },
-  { label: 'Product preview', to: '#product-preview' },
   { label: 'Verification', to: '#verification' },
   { label: 'Sign In', to: '/login' },
 ];
@@ -156,6 +180,11 @@ function ViewSampleWorkspaceButton() {
 }
 
 export function Landing() {
+  // Active preset holds its own random integer within its band's range.
+  const [selectedPreset, setSelectedPreset] = useState<{ band: ScoreBand; score: number } | null>(null);
+  const gaugeScore = selectedPreset ? selectedPreset.score : SAMPLE_SCORE;
+  const gaugeTone = selectedPreset ? BAND_TONES[selectedPreset.band] : 'var(--accent)';
+
   return (
     <>
       <LandingNavbar />
@@ -177,17 +206,62 @@ export function Landing() {
               </Link>
               <ViewSampleWorkspaceButton />
             </div>
-            <p className="sample-tag">{SAMPLE_DATA_LABEL}</p>
+            <p className="sample-tag">sample data</p>
           </div>
 
           <div className="hero-gauge">
-            <PostureGauge score={SAMPLE_SCORE} />
+            <PostureGauge score={gaugeScore} tone={gaugeTone} />
             <div className="hero-score">
               <span className="hero-score-value" aria-live="polite">
-                {SAMPLE_SCORE}
+                {gaugeScore}
               </span>
-              <span className="hero-score-meta">/ 100 posture · {scoreBand(SAMPLE_SCORE)}</span>
+              <span className="hero-score-meta">
+                / 100 posture ·{' '}
+                {/* Band word matches the gauge's own color. */}
+                <span className="hero-score-band" style={{ color: gaugeTone }}>
+                  {scoreBand(gaugeScore)}
+                </span>
+              </span>
             </div>
+            <fieldset className="gauge-presets">
+              <legend className="sr-only">Choose a sample posture score</legend>
+              {GAUGE_PRESETS.map((preset) => {
+                const active = selectedPreset?.band === preset.band;
+                return (
+                  <label key={preset.label} className={`gauge-preset ${BAND_CLASSES[preset.band]}`}>
+                    <span className="gauge-preset-mark">
+                      <input
+                        type="radio"
+                        name="hero-gauge-score"
+                        value={preset.band}
+                        checked={active}
+                        aria-label={`${preset.label} (${preset.band})`}
+                        onClick={(event) => {
+                          if (active) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setSelectedPreset(null);
+                            event.currentTarget.blur();
+                          }
+                        }}
+                        onChange={(event) => {
+                          if (event.currentTarget.checked && !active) {
+                            // Pick a fresh random integer in this band's range (not a fixed value).
+                            setSelectedPreset({
+                              band: preset.band,
+                              score: randomInt(preset.min, preset.max),
+                            });
+                          }
+                        }}
+                      />
+                      {/* Filled center rendered only when active. No CSS pseudo tricks. */}
+                      {active ? <span className="gauge-preset-dot" aria-hidden="true" /> : null}
+                    </span>
+                    <span>{preset.label}</span>
+                  </label>
+                );
+              })}
+            </fieldset>
             <p className="sample-reading">Sample reading · sample data</p>
           </div>
         </section>
@@ -270,24 +344,7 @@ export function Landing() {
           </div>
         </section>
 
-        {/* ---- 5. Product preview ---- */}
-        <section id="product-preview" className="landing-section" aria-labelledby="preview-title">
-          <div className="section-inner">
-            <Reveal className="section-head">
-              <p className="section-kicker">Product preview</p>
-              <h2 id="preview-title" className="section-title">
-                The workspace, in miniature.
-              </h2>
-              <p className="section-lead">
-                A tabbed preview of the assessment workspace — findings, evidence, AI analysis and report — built in
-                HTML/CSS with sample data. No live scanning.
-              </p>
-            </Reveal>
-            <Reveal>
-              <ProductPreview />
-            </Reveal>
-          </div>
-        </section>
+        {/* Product preview removed: landing is a static design, no inside data. */}
 
         {/* ---- 6. Assessment process ---- */}
         <section id="process" className="landing-section landing-section-alt" aria-labelledby="process-title">
