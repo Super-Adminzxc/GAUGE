@@ -1,19 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../auth/SessionContext';
+import { useAppStore } from '../store/AppStore';
+import { DEMO_PASSWORD, DEMO_USERS, demoLogin } from '../auth/demoUsers';
 
-const ERROR_MESSAGE = 'Enter a valid email address and password.';
-
-// Simple, strict-enough email shape check for a prototype.
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ERROR_MESSAGE = 'Invalid email or password.';
 
 /**
- * Sign in. Proper login auth is not connected yet: a well-formed email and a
- * non-empty password go straight inside to /workspace. No credentials are
- * checked and nothing (especially not the password) is stored.
+ * Sign in. Static, hardcoded demo login (no database, no backend): three
+ * hardcoded accounts, password "password" for all. The matching role is applied
+ * to the app store. No real credentials are checked against a server and the
+ * password is never stored anywhere; it is cleared before leaving.
  */
 export function Login() {
   const { signIn } = useSession();
+  const { setRole } = useAppStore();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -24,10 +25,8 @@ export function Login() {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const validEmail = EMAIL_RE.test(email.trim());
-    const validPassword = password.length > 0;
-
-    if (!validEmail || !validPassword) {
+    const user = demoLogin(email.trim(), password);
+    if (!user) {
       setError(ERROR_MESSAGE);
       return;
     }
@@ -35,8 +34,9 @@ export function Login() {
     setError('');
     // Never store the password. Clear it from component state before leaving.
     setPassword('');
-    // Prototype: any valid email and password will work. Nothing is stored.
-    // No proper login auth yet — go straight inside to the app.
+    // Apply the hardcoded account's role to the app.
+    setRole(user.role);
+    // Mock session flag (no real authentication).
     signIn();
     navigate('/app/overview');
   }
@@ -110,8 +110,16 @@ export function Login() {
         </form>
 
         <p className="login-note">
-          Prototype: any valid email and password will work. Do not enter a real password.
+          Demo login. No database, no real authentication, and the password is never stored. Password for every account:{' '}
+          <span className="mono">{DEMO_PASSWORD}</span>.
         </p>
+        <ul className="login-note">
+          {DEMO_USERS.map((u) => (
+            <li key={u.email}>
+              <span className="mono">{u.email}</span> · {u.role}
+            </li>
+          ))}
+        </ul>
       </section>
     </main>
   );
