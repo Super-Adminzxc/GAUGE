@@ -535,7 +535,7 @@ export function Landing() {
               GAUGE — an AI-assisted security assessment platform. Scanners raise alarms; AI explains; humans verify.
               Measure. Analyze. Verify.
             </p>
-            <p className="footer-sample mono">frontend prototype · sample data · no live scanning</p>
+            {/* <p className="footer-sample mono">frontend prototype · sample data · no live scanning</p> */}
           </div>
 
           <nav className="footer-cols" aria-label="Footer">

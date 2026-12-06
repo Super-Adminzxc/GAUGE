@@ -1248,8 +1248,9 @@ body { background: transparent; }
 
 /* dark-black landing sections reveal the single fixed grid; grey sections stay solid */
 .landing-section:not(.landing-section-alt) { background: transparent; }
-/* capabilities section: transparent (dark) background */
-#capabilities { background: transparent; }
+/* these two sections only: solid dark --bg (not transparent, not grey --alt-section) */
+#capabilities { background: var(--bg); }
+#reports { background: var(--bg); }
 
 /* ============ scroll reveal ============ */
 .reveal {

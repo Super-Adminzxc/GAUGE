@@ -4,7 +4,7 @@ const ORIGINAL = 'your application';
 const REPLACEMENT = 'RM Woodworks';
 
 // Idle cadence (ms). One smooth swap at a time — no per-letter tearing.
-const HOLD_MS = 4000; // pause on each word (5s before changing again)
+const HOLD_MS = 3000; // pause on each word (5s before changing again)
 const SWAP_MS = 520; // CSS swap-in duration (keep in sync with landing.css)
 
 function prefersReducedMotion(): boolean {
