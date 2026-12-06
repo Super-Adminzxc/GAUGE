@@ -469,23 +469,33 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--gap);
+}
+/* Stacked panels: rely on `gap`, not `.panel + .panel` margins. */
+.stack > .panel + .panel {
+  margin-top: 0;
 }
 .two-col {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1rem;
-  margin-top: 1rem;
+  gap: var(--gap);
+  margin-top: var(--gap);
+  align-items: stretch;
 }
 @media (max-width: 860px) {
   .two-col {
     grid-template-columns: 1fr;
   }
 }
+/* Side-by-side boxes share one height; don't push the right column down. */
+.two-col > .panel + .panel {
+  margin-top: 0;
+}
 .overview-top {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--gap);
+  margin-top: var(--gap);
 }
 @media (max-width: 860px) {
   .overview-top {
@@ -496,7 +506,7 @@
 .panel + .two-col,
 .overview-top + .panel,
 .panel + .stack {
-  margin-top: 1rem;
+  margin-top: var(--gap);
 }
 .overview-top .panel {
   margin-top: 0;
@@ -984,12 +994,17 @@
 .tool-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: var(--gap);
+  align-items: stretch;
 }
 @media (max-width: 720px) {
   .tool-grid {
     grid-template-columns: 1fr;
   }
+}
+/* Cards sit side-by-side; don't push the second card down. */
+.tool-grid > .panel + .panel {
+  margin-top: 0;
 }
 
 /* Settings */
@@ -1046,7 +1061,7 @@
 .empty-state {
   border: 1px dashed var(--border);
   border-radius: var(--radius);
-  padding: 1.5rem;
+  padding: 1.25rem;
   text-align: center;
   color: var(--text-2);
 }
@@ -1058,6 +1073,14 @@
 .empty-message {
   margin: 0;
   font-size: 13px;
+}
+.empty-action {
+  margin-top: 1rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 .error-state {
   border-color: var(--danger);
@@ -1329,6 +1352,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  height: 100%;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .tool-card .side-list {
   flex: 1 1 auto;
