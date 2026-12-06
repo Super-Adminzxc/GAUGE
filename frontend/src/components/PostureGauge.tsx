@@ -49,7 +49,7 @@ export function PostureGauge({ score, tone: toneOverride, className }: PostureGa
           transition: 'transform .7s cubic-bezier(.3,1.4,.5,1)',
         }}
       >
-        <path d="M196 200L200 62L204 200Z" fill="var(--text)" />
+        <path d="M196 200L200 120L204 200Z" fill="var(--text)" />
       </g>
       {/* Hub */}
       <circle cx="200" cy="200" r="12" fill="var(--bg)" stroke="var(--text)" strokeWidth="3" />
