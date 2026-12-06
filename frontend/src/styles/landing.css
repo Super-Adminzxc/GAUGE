@@ -174,9 +174,9 @@ html {
 .hero {
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 4.5rem 1.25rem 4rem;
+  padding: 9rem 1.25rem 9rem;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
   gap: 3rem;
   align-items: center;
   scroll-margin-top: 88px;
@@ -206,6 +206,44 @@ html {
   font-weight: 500;
   line-height: 1.04;
   letter-spacing: -0.03em;
+}
+
+/* Idle swap target. Both swapped phrases violet (--accent, #a78bfa);
+   rest of title ("How exposed is", ", really?") stays white --text.
+   Smooth cross-fade + slight rise + blur instead of letter-to-letter removal. */
+.hero-title-target {
+  display: inline-block;
+  color: var(--accent); /* both swapped phrases violet; rest of title stays white --text */
+  white-space: normal;
+  transform-origin: 50% 50%;
+  animation: hero-title-swap-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-title-target-brand {
+  color: var(--accent);
+}
+
+@keyframes hero-title-swap-in {
+  0% {
+    opacity: 0;
+    transform: translateY(0.42em) scale(0.985);
+    filter: blur(6px);
+  }
+  55% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-title-target {
+    animation: none;
+  }
 }
 
 @media (max-width: 640px) {
@@ -240,17 +278,26 @@ html {
   flex-direction: column;
   align-items: center;
   gap: 0.5rem;
+  width: 100%;
+}
+
+/* Enlarge only the hero gauge itself (shared .posture-gauge caps at 400px).
+   +100 width over 560 → 660; height auto-adjusts (aspect 452/240): ~297→~350.
+   Everything inside the SVG — white needle/arrow, lit segments, ticks,
+   numbers — scales with it. Score readout, hero text, presets unchanged. */
+.hero-gauge .posture-gauge {
+  max-width: min(100%, 660px);
 }
 
 .hero-score {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  margin-top: 0.5rem;
+  margin-top: 1rem;
 }
 
 .hero-score-value {
-  font-size: 56px;
+  font-size: 86px;
   font-weight: 500;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -258,7 +305,7 @@ html {
 }
 
 .hero-score-meta {
-  font-size: 14px;
+  font-size: 22px;
   color: var(--text-2);
 }
 

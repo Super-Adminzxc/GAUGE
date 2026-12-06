@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { HeroGauge } from '../components/HeroGauge';
+import { HeroTitle } from '../components/HeroTitle';
 import { LandingNavbar } from '../components/LandingNavbar';
 import { FaqAccordion } from '../components/FaqAccordion';
 import { CapabilityIcon } from '../components/CapabilityIcon';
@@ -194,9 +195,7 @@ export function Landing() {
         <section className="hero landing-section" aria-labelledby="hero-title">
           <div className="hero-copy">
             <p className="eyebrow">AI-ASSISTED SECURITY ASSESSMENT</p>
-            <h1 id="hero-title" className="hero-title">
-              How exposed is your application, really?
-            </h1>
+            <HeroTitle />
             <p className="hero-text">
               Scanners raise alarms. AI explains them. GAUGE moves the needle only when a human assessor confirms the
               evidence.
@@ -207,7 +206,7 @@ export function Landing() {
               </Link>
               <ViewSampleWorkspaceButton />
             </div>
-            <p className="sample-tag">sample data</p>
+            {/* <p className="sample-tag">sample data</p> */}
           </div>
 
           <div className="hero-gauge">
@@ -263,7 +262,7 @@ export function Landing() {
                 );
               })}
             </fieldset>
-            <p className="sample-reading">Sample reading · sample data</p>
+            <p className="sample-reading">sample reading · sample data</p>
           </div>
         </section>
 
