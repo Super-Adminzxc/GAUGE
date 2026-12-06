@@ -27,13 +27,16 @@ Plain CSS is the default styling approach. TypeScript is the recommended fronten
 
 ## Design system
 
-The GAUGE sign-in screen uses exactly three color families and three typefaces.
+The GAUGE app uses one color theme: black + violet.
 
 | Color token | Value | Role |
 |---|---|---|
-| `--ink` | `#171b18` | Primary text, dark assessor terminal |
-| `--paper` | `#f3eee2` | Light canvas, text on dark surfaces |
-| `--brass` | `#c18a3f` | Accent, gauge marks, primary action |
+| `--bg` | `#09080D` | Page background, inputs |
+| `--surface` | `#171421` | Panels, cards, code blocks |
+| `--accent` | `#A78BFA` | Primary buttons, links, gauge, focus |
+| `--text` | `#F4F2FA` | Primary text |
+| `--text-2` | `#ADA8C0` | Body text |
+| `--medium` | `#FDE047` | Medium severity, Pending labels only |
 
 | Typeface | Role |
 |---|---|
@@ -41,7 +44,7 @@ The GAUGE sign-in screen uses exactly three color families and three typefaces.
 | Inter | Interface copy, labels, and controls |
 | JetBrains Mono | Technical labels, readouts, and metadata |
 
-The visual language is a precision measuring instrument: gauge ticks, calibration marks, a cream paper surface, and a dark control terminal. Keep future screens on the same three-color / three-typeface system.
+The visual language is a precision measuring instrument: gauge ticks, calibration marks, a near-black surface, and a violet accent. Keep future screens on the same black + violet theme.
 
 ---
 

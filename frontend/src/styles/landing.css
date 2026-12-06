@@ -25,7 +25,7 @@ html {
 }
 
 .landing-section-alt {
-  background: var(--surface);
+  background: var(--alt-section);
 }
 
 .section-inner {
@@ -174,9 +174,9 @@ html {
 .hero {
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 4.5rem 1.25rem 4rem;
+  padding: 9rem 1.25rem 9rem;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
   gap: 3rem;
   align-items: center;
   scroll-margin-top: 88px;
@@ -206,6 +206,44 @@ html {
   font-weight: 500;
   line-height: 1.04;
   letter-spacing: -0.03em;
+}
+
+/* Idle swap target. Both swapped phrases violet (--accent, #a78bfa);
+   rest of title ("How exposed is", ", really?") stays white --text.
+   Smooth cross-fade + slight rise + blur instead of letter-to-letter removal. */
+.hero-title-target {
+  display: inline-block;
+  color: var(--accent); /* both swapped phrases violet; rest of title stays white --text */
+  white-space: normal;
+  transform-origin: 50% 50%;
+  animation: hero-title-swap-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-title-target-brand {
+  color: var(--accent);
+}
+
+@keyframes hero-title-swap-in {
+  0% {
+    opacity: 0;
+    transform: translateY(0.42em) scale(0.985);
+    filter: blur(6px);
+  }
+  55% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-title-target {
+    animation: none;
+  }
 }
 
 @media (max-width: 640px) {
@@ -240,17 +278,26 @@ html {
   flex-direction: column;
   align-items: center;
   gap: 0.5rem;
+  width: 100%;
+}
+
+/* Enlarge only the hero gauge itself (shared .posture-gauge caps at 400px).
+   +100 width over 560 → 660; height auto-adjusts (aspect 452/240): ~297→~350.
+   Everything inside the SVG — white needle/arrow, lit segments, ticks,
+   numbers — scales with it. Score readout, hero text, presets unchanged. */
+.hero-gauge .posture-gauge {
+  max-width: min(100%, 660px);
 }
 
 .hero-score {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  margin-top: 0.5rem;
+  margin-top: 1rem;
 }
 
 .hero-score-value {
-  font-size: 56px;
+  font-size: 86px;
   font-weight: 500;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -258,8 +305,75 @@ html {
 }
 
 .hero-score-meta {
-  font-size: 14px;
+  font-size: 22px;
   color: var(--text-2);
+}
+
+.gauge-presets {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.gauge-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.gauge-preset:hover {
+  filter: brightness(1.2);
+}
+
+.gauge-preset-risk {
+  color: var(--danger);
+}
+
+.gauge-preset-attention {
+  color: var(--medium);
+}
+
+.gauge-preset-strong {
+  color: var(--good);
+}
+
+.gauge-preset-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.gauge-preset input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* Filled center: a real element rendered ONLY when active.
+   No pseudo-elements, no opacity tricks, no reliance on :checked. */
+.gauge-preset-dot {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  pointer-events: none;
 }
 
 .sample-reading {
@@ -330,7 +444,7 @@ html {
 
 .how-item {
   padding: 1.25rem;
-  background: var(--surface);
+  background: var(--bg);
   border-left: 1px solid var(--line);
   border-top: 1px solid var(--line);
 }
@@ -985,8 +1099,25 @@ html {
   align-items: center;
 }
 
+/* Match the hero's text rhythm, but keep the CTA centered. */
+.cta-inner .section-kicker {
+  margin-bottom: 1rem;
+}
+
+.cta-inner .section-title {
+  margin-bottom: 1rem;
+}
+
+.cta-inner .section-lead {
+  margin-bottom: 1.5rem;
+}
+
 .cta-inner .hero-actions {
   justify-content: center;
+}
+
+.cta-inner .sample-tag {
+  margin-top: 1.5rem;
 }
 
 /* ============ 13. Footer ============ */
@@ -1094,6 +1225,32 @@ html {
   font-size: 13px;
   color: var(--text-3);
 }
+
+/* ============ Squares with sub-grid background (single fixed layer) ============ */
+:root {
+  --subgrid-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='204' height='204'%3E%3Cpath d='M0 0H204V204H0Z' fill='none' stroke='black' stroke-width='3.2'/%3E%3Cpath d='M51 0V204M0 51H204M102 0V204M0 102H204M153 0V204M0 153H204' fill='none' stroke='black' stroke-width='1.4' stroke-opacity='.35'/%3E%3C/svg%3E");
+}
+
+html { background: #09080D; }
+body { background: transparent; }
+
+.page-grid { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.page-grid::before, .page-grid::after {
+  content: ""; position: absolute; inset: 0;
+}
+.page-grid::before {
+  background: linear-gradient(135deg, #C4B5FD 0%, #8B5CF6 35%, #5B21B6 70%, #2E1065 100%);
+  opacity: .07;
+  -webkit-mask: var(--subgrid-img) center top / 204px 204px repeat;
+  mask: var(--subgrid-img) center top / 204px 204px repeat;
+}
+.page-grid::after { background: linear-gradient(transparent 45%, #09080D 100%); }
+
+/* dark-black landing sections reveal the single fixed grid; grey sections stay solid */
+.landing-section:not(.landing-section-alt) { background: transparent; }
+/* these two sections only: solid dark --bg (not transparent, not grey --alt-section) */
+#capabilities { background: var(--bg); }
+#reports { background: var(--bg); }
 
 /* ============ scroll reveal ============ */
 .reveal {

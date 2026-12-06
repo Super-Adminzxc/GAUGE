@@ -24,6 +24,15 @@ import { Users } from './app/pages/Users';
 import { Tools } from './app/pages/Tools';
 import { Settings } from './app/pages/Settings';
 
+/** Landing brings its own sticky navbar + footer, so it skips the shared §6 header. */
+function LandingLayout() {
+  return (
+    <div className="app-shell">
+      <Outlet />
+    </div>
+  );
+}
+
 /** Public routes keep the shared §6 header. */
 function PublicLayout() {
   return (
@@ -41,8 +50,10 @@ export function App() {
         <BrowserRouter>
           <Routes>
             {/* Public: Landing + Sign In */}
-            <Route element={<PublicLayout />}>
+            <Route element={<LandingLayout />}>
               <Route path="/" element={<Landing />} />
+            </Route>
+            <Route element={<PublicLayout />}>
               <Route path="/login" element={<Login />} />
             </Route>
 
