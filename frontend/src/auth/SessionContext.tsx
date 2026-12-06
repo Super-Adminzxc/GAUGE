@@ -1,5 +1,16 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { readSessionFlag, SESSION_KEY } from './RequireSession';
+
+/** Session storage key (mock session flag). */
+export const SESSION_KEY = 'gauge.mock-session';
+
+/** Synchronously reads the mock session flag. Never throws. */
+export function readSessionFlag(): boolean {
+  try {
+    return window.sessionStorage.getItem(SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Mock session flag (§7.3). No real authentication.

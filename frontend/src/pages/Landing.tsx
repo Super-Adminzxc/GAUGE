@@ -513,7 +513,7 @@ export function Landing() {
               Measure. Analyze. Verify.
             </h2>
             <p className="section-lead">
-              Start with authorized scope. Review the evidence. Move the needle only when you confirm.
+              Start with authorized scope. Review the evidence. Move the needle when confirm.
             </p>
             <div className="hero-actions">
               <Link className="btn btn-primary" to="/login">
@@ -521,7 +521,7 @@ export function Landing() {
               </Link>
               <ViewSampleWorkspaceButton />
             </div>
-            <p className="sample-tag">sample prototype · sample data · no live scanning</p>
+            {/* <p className="sample-tag">sample prototype · sample data · no live scanning</p> */}
           </div>
         </section>
       </main>

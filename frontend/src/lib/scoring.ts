@@ -1,4 +1,4 @@
-import type { Finding, Severity, Status } from '../data/sample';
+import type { Finding, Severity, Status } from '../types';
 
 /** Prototype placeholder weights (§5). Keep in one config object. */
 export const SEVERITY_WEIGHTS: Record<Severity, number> = {

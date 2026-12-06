@@ -1,4 +1,4 @@
-import type { Severity, Status } from '../../data/sample';
+import type { Severity, Status } from '../../types';
 
 const SEV_CLASS: Record<Severity, string> = {
   Critical: 'sev-critical',

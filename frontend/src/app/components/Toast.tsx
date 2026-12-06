@@ -7,6 +7,11 @@ export function ToastRegion() {
       {toasts.map((t) => (
         <div key={t.id} className={`toast toast-${t.kind}`} role="status">
           <span>{t.message}</span>
+          {t.action ? (
+            <button type="button" className="toast-action" onClick={() => t.action?.onClick()}>
+              {t.action.label}
+            </button>
+          ) : null}
           <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => dismissToast(t.id)}>
             ×
           </button>

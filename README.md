@@ -4,10 +4,10 @@ GAUGE is an AI-assisted security assessment platform for the RM Woodworks ERP in
 
 The repository is a monorepo with two applications:
 
-- `backend/` — Laravel REST API (PHP)
-- `frontend/` — React single-page application (Vite)
+- `backend/` — Laravel REST API (PHP) — still a folder skeleton (no code yet).
+- `frontend/` — React single-page application (Vite + TypeScript).
 
-> **Status:** the React frontend is scaffolded (Vite + TypeScript) with the GAUGE sign-in screen as a non-functional UI preview. The Laravel backend is still a folder skeleton.
+> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no sample/demo data, no simulated scanning, and no AI in the frontend. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend is still a skeleton.
 
 ---
 
@@ -15,7 +15,7 @@ The repository is a monorepo with two applications:
 
 | Layer | Technology | Purpose |
 |---|---|---|
-| Frontend | React + Vite | Dashboard, findings, verification, reports |
+| Frontend | React 19 + Vite + TypeScript | Assessments, scanners, findings, verification, reports |
 | Backend | Laravel (PHP 8.4) | REST API, validation, tool/AI orchestration |
 | Database | MySQL | Targets, scans, findings, AI analysis, verifications, reports |
 | Tool 1 | Nmap | Host, port, and service discovery |
@@ -23,11 +23,11 @@ The repository is a monorepo with two applications:
 | AI | Gemini API (server-side) | Interpretation, remediation, risk prioritization |
 | Deployment | Docker / Render | Hosting and demo environment |
 
-Plain CSS is the default styling approach. TypeScript is the recommended frontend language; the structure also works with plain JavaScript if the team prefers it.
+Plain CSS is the default styling approach. TypeScript is the recommended frontend language.
 
 ## Design system
 
-The GAUGE app uses one color theme: black + violet.
+The GAUGE app uses one color theme: black + violet, flat, with thin borders and a small radius. There is exactly one dial (the posture gauge).
 
 | Color token | Value | Role |
 |---|---|---|
@@ -40,164 +40,113 @@ The GAUGE app uses one color theme: black + violet.
 
 | Typeface | Role |
 |---|---|
-| Fraunces | Display headlines and brand wordmark |
-| Inter | Interface copy, labels, and controls |
+| Space Grotesk | Interface copy, labels, controls, headings |
 | JetBrains Mono | Technical labels, readouts, and metadata |
 
-The visual language is a precision measuring instrument: gauge ticks, calibration marks, a near-black surface, and a violet accent. Keep future screens on the same black + violet theme.
+The visual language is a precision measuring instrument: gauge ticks, calibration marks, a near-black surface, and a violet accent.
 
 ---
 
-## Repository layout
+## Frontend structure (`frontend/src/`)
 
 ```text
-.
-├── backend/                      # Laravel API
-│   ├── app/
-│   │   ├── Console/Commands/     # Artisan commands (e.g. zap:import)
-│   │   ├── Enums/                # Severity, status, tool, and role enums
-│   │   ├── Http/
-│   │   │   ├── Controllers/Api/V1/  # Versioned API controllers
-│   │   │   ├── Middleware/       # Auth, role, and scope middleware
-│   │   │   ├── Requests/         # Form request validation
-│   │   │   └── Resources/        # API response transformers
-│   │   ├── Jobs/                 # Queued scans, AI analysis, reports
-│   │   ├── Models/               # Eloquent models
-│   │   ├── Policies/             # Authorization rules
-│   │   ├── Providers/            # Service providers
-│   │   └── Services/
-│   │       ├── Ai/               # Gemini client, prompts, sanitization
-│   │       ├── Parsing/          # ZAP JSON and Nmap output parsers
-│   │       ├── Reporting/        # Report builder and PDF export
-│   │       ├── Risk/             # Severity classification / prioritization
-│   │       └── Scanning/         # Nmap and ZAP runners
-│   ├── bootstrap/                # Laravel bootstrap files
-│   ├── config/                   # Application configuration
-│   ├── database/
-│   │   ├── factories/            # Test/dev model factories
-│   │   ├── migrations/           # Schema migrations
-│   │   └── seeders/              # Seed data
-│   ├── public/                   # Web root
-│   ├── resources/views/          # Blade views (if needed)
-│   ├── routes/                   # api.php, web.php, console.php
-│   ├── storage/
-│   │   ├── app/
-│   │   │   ├── evidence/         # Screenshots, curl output, manual evidence
-│   │   │   ├── reports/          # Generated report files (PDF)
-│   │   │   └── scans/            # Raw imported scanner reports
-│   │   ├── framework/            # Cache, sessions, compiled views
-│   │   └── logs/                 # Application logs
-│   └── tests/
-│       ├── Feature/              # API / workflow tests
-│       └── Unit/                 # Parser, risk, AI service tests
-│
-├── frontend/                     # React SPA
-│   ├── public/                   # Static files
-│   └── src/
-│       ├── api/                  # HTTP client + endpoint functions
-│       ├── assets/               # Images, icons, fonts
-│       ├── components/
-│       │   ├── layout/           # App shell, sidebar, topbar
-│       │   └── ui/               # Button, card, table, badge, modal
-│       ├── features/
-│       │   ├── auth/             # Login / session handling
-│       │   ├── dashboard/        # Assessment overview
-│       │   ├── targets/          # Target and scope management
-│       │   ├── scans/            # Scan history and ZAP import
-│       │   ├── findings/         # Findings list and details
-│       │   ├── verification/     # Human verification workflow
-│       │   ├── reports/          # Report view and export
-│       │   └── settings/         # Users, roles, tool/AI config
-│       ├── hooks/                # Reusable React hooks
-│       ├── lib/                  # Utilities, formatters, constants
-│       ├── routes/               # Router and route guards
-│       ├── styles/               # Global styles / design tokens
-│       └── types/                # Shared API and domain types
-│
-├── docker/
-│   ├── mysql/                    # MySQL container config
-│   ├── nginx/                    # Web server config
-│   ├── php/                      # PHP-FPM config
-│   └── zap/                      # OWASP ZAP sidecar config
-│
-├── scripts/                      # Development and deployment helpers
-├── docs/                         # Proposal, project details, MVP notes
-└── README.md
+src/
+├── App.tsx                    # Provider tree + router (public + /app routes)
+├── main.tsx                   # React root + global styles
+├── types.ts                   # All domain types (no sample data anywhere)
+├── auth/SessionContext.tsx    # Mock session flag (no real auth yet)
+├── store/AppStore.tsx         # Single central store (all app state)
+├── data/
+│   ├── repository.ts          # Persistence layer (localStorage; swappable for /api/v1)
+│   └── parsers.ts             # ZAP JSON + Nmap XML parsers (native JSON.parse/DOMParser)
+├── lib/
+│   ├── scoring.ts             # Score = 100 − weights of Confirmed (not Fixed) findings
+│   └── time.ts                # Local date/time helpers
+├── app/
+│   ├── AppShell.tsx           # Sidebar + top bar + content shell
+│   ├── Sidebar.tsx            # Flat nav + assessment selector
+│   ├── TopBar.tsx             # Search, notifications, demo role switcher
+│   ├── routeMeta.ts           # Route title/breadcrumb metadata
+│   ├── components/            # PageHeader, DataTable, FilterBar, badges, dialogs, …
+│   └── pages/                 # Overview, Assessments, Scanners, Findings, Verification, Reports, Settings
+├── components/                # Logo, PostureGauge + landing-page components
+├── pages/                     # Landing + Login (static previews)
+└── styles/                    # tokens.css, global.css, app.css, landing/header/login/gauge css
 ```
 
----
+### Navigation
 
-## Architectural conventions
+The in-app menu is a single flat list: **Overview, Assessments, Scanners, Findings, Verification, Reports, Settings**.
 
-- **API-first:** the React app talks to Laravel only through `/api/v1/*`. No AI or tool credentials in the frontend.
-- **Versioned API:** controllers live in `app/Http/Controllers/Api/V1/`.
-- **One controller per resource:** `AuthController`, `TargetController`, `ScanController`, `FindingController`, `VerificationController`, `ReportController`, `DashboardController`.
-- **Services hold business logic:** controllers validate and delegate; parsers, scanners, AI, risk, and reporting live in `app/Services/`.
-- **Evidence is preserved:** raw ZAP/Nmap output is stored before parsing so findings remain traceable.
-- **AI output is separate:** AI explanations and recommendations are stored separately from scanner evidence and human verification.
-- **Human decision is final:** AI can never set a finding to `confirmed`; only an assessor can.
-- **Scope is enforced server-side:** a scan request is rejected unless the target and assets are inside the approved scope.
+- **Overview** — first-run checklist, posture gauge (the only dial), counters, severity/status/source breakdown, real score history (with table views), recent findings and activity.
+- **Assessments** — create/edit/delete assessments; the detail page holds tabs for **Summary, Scope, Recon, Scans, Checklists, Findings, Reports**.
+- **Scanners** — the home for **OWASP ZAP** and **Nmap**: import (drag-and-drop or file picker, with a preview + confirm step), scan history, preserved raw output.
+- **Findings** — filters/search/sort (persisted in the URL), two-column detail, human verdict, AI slot (always "not verified"), remediation for confirmed findings, manual "Add finding".
+- **Verification** — one-at-a-time pending queue with skip/undo.
+- **Reports** — 11-section picker, confirmed/pending/rejected separation, print to PDF, download JSON.
+- **Settings** — tabs for Profile, Preferences, Activity log, and Data (export/import/clear).
 
-### Core status values
+### Where the old pages moved
 
-| Field | Values |
+| Old page | New home |
 |---|---|
-| Finding verification | `needs_review`, `confirmed`, `rejected` |
-| Severity | `critical`, `high`, `medium`, `low`, `informational` |
-| Scan status | `pending`, `running`, `completed`, `failed` |
-| Tool | `nmap`, `zap`, `manual` |
+| Analytics | Overview (score history + breakdown charts with table views) |
+| Targets & Scope | Assessment detail → **Scope** tab |
+| Reconnaissance | Assessment detail → **Recon** tab |
+| Scans | **Scanners** page (scan history + imports) |
+| Checklists | Assessment detail → **Checklists** tab |
+| AI Analysis | Finding detail → "AI · not verified" section |
+| Remediation | Finding detail (confirmed findings) + Reports |
+| Activity Log | Settings → **Activity log** tab |
+| Users | Removed (was simulated) |
+| Testing Tools | **Scanners** page (ZAP + Nmap status) |
+
+All old `/app/*` routes redirect to their new home; unknown `/app/*` routes show a real 404 inside the shell.
 
 ---
 
-## MVP API surface
+## Core rules
 
-These are the endpoints the first vertical slice is expected to need:
-
-```text
-POST   /api/v1/auth/login
-POST   /api/v1/auth/logout
-GET    /api/v1/auth/me
-
-GET    /api/v1/dashboard
-
-GET    /api/v1/targets
-POST   /api/v1/targets
-PUT    /api/v1/targets/{target}
-
-POST   /api/v1/scans/import/zap
-GET    /api/v1/scans
-GET    /api/v1/scans/{scan}
-
-GET    /api/v1/findings
-GET    /api/v1/findings/{finding}
-POST   /api/v1/findings/{finding}/analyze
-POST   /api/v1/findings/{finding}/verify
-
-GET    /api/v1/reports
-POST   /api/v1/reports
-GET    /api/v1/reports/{report}
-```
-
-The MVP workflow is:
-
-```text
-ZAP JSON import → findings dashboard → AI interpretation → AI remediation
-→ human verification → updated dashboard → report
-```
+- **AI never sets a finding to Confirmed.** Only a human verdict changes status and score.
+- **Score = 100 − weights of findings that are Confirmed and not Fixed** (see `lib/scoring.ts` — single config).
+- **Rejecting requires a note.** Marking Fixed requires a retest note and an Assessor/Admin role.
+- **Raw scanner output is preserved untouched**, and parsed data is stored separately from it.
+- **Scans are only allowed** against targets with an authorization reference inside a valid date window.
+- **No real keys, no password storage, no AI/tool credentials** in the frontend.
 
 ---
 
-## Frontend quick start
+## Repository layer
 
-The React app is already scaffolded. Install dependencies and start Vite:
+Because there is no backend yet, the frontend talks to a small repository (`src/data/repository.ts`) behind a clean async interface shaped to match the planned `/api/v1/*` endpoints:
+
+```text
+POST   /api/v1/scans/import/zap   → import ZAP JSON
+GET    /api/v1/scans              → scan history
+GET    /api/v1/findings           → findings list
+POST   /api/v1/findings/{id}/verify  → human verdict
+GET    /api/v1/reports            → reports
+GET    /api/v1/targets            → targets/scope
+```
+
+It is backed by `localStorage` today; swapping it for real HTTP calls should not require any UI changes.
+
+### Import formats
+
+- **OWASP ZAP** — traditional JSON (`site[].alerts[]`). `riskcode` 3/2/1/0 maps to High/Medium/Low/Informational (ZAP has no Critical). One finding per alert, evidence built from instances, ZAP `solution` stored as the suggested fix (not AI). Re-imports de-duplicate on `pluginid + endpoint` within an assessment.
+- **Nmap** — XML (`-oX`): hosts, hostnames, ports, services. Fills the Recon tabs (Hosts, Ports & Services, DNS). Optional "create informational findings from open ports and exposed versions" (off by default).
+
+---
+
+## Running the frontend
 
 ```powershell
 cd frontend
 npm install
-npm run dev
+npm run dev      # start Vite
+npm run build    # tsc + vite build
+npm test         # vitest
 ```
-
-The current screen is the GAUGE sign-in UI preview. The form does not call an API yet; submitting it only displays a notice that authentication is not connected.
 
 ## Next step: scaffold the Laravel backend
 

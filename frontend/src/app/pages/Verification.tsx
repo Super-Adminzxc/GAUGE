@@ -1,23 +1,49 @@
 import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { SeverityBadge } from '../components/badges';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { EvidenceViewer } from '../components/EvidenceViewer';
 import { useAppStore } from '../../store/AppStore';
 
 /**
  * Verification queue: pending findings one at a time, evidence beside AI analysis.
- * Actions: Confirm, Reject (note required), Add note. Progress "x of y", undo, empty state.
- * Only an assessor/admin can change data; Viewer cannot.
+ * Only a human verdict changes status. Confirm records the note (required for Reject).
  */
 export function Verification() {
-  const { findings, setVerdict, addNote, resetToPending, canMutate, toast } = useAppStore();
+  const { loading, error, findings, setVerdict, addNote, resetToPending, canMutate, toast } = useAppStore();
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState('');
   const [lastAction, setLastAction] = useState<{ id: string; prevStatus: string } | null>(null);
 
+  if (loading) {
+    return (
+      <div className="page">
+        <PageHeader title="Verification" description="Review pending findings one at a time. Only a human verdict changes status." />
+        <LoadingState label="Loading findings…" />
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="page">
+        <PageHeader title="Verification" description="Review pending findings one at a time. Only a human verdict changes status." />
+        <ErrorState message={error} />
+      </div>
+    );
+  }
+
   const queue = findings.filter((f) => f.status === 'Pending');
   const total = queue.length;
+
+  function undo() {
+    if (!lastAction) return;
+    if (lastAction.prevStatus === 'Rejected' || lastAction.prevStatus === 'Confirmed') {
+      setVerdict(lastAction.id, lastAction.prevStatus as 'Rejected' | 'Confirmed');
+    } else {
+      resetToPending(lastAction.id);
+    }
+    setLastAction(null);
+  }
 
   if (total === 0) {
     return (
@@ -47,7 +73,8 @@ export function Verification() {
   function confirm() {
     if (!canMutate) return;
     const prev = current.status;
-    if (setVerdict(current.id, 'Confirmed')) {
+    // The note is saved on any verdict (fixed: it was previously dropped for Confirm).
+    if (setVerdict(current.id, 'Confirmed', note)) {
       setLastAction({ id: current.id, prevStatus: prev });
       setNote('');
     }
@@ -76,17 +103,6 @@ export function Verification() {
     setNote('');
   }
 
-  function undo() {
-    if (!lastAction) return;
-    if (lastAction.prevStatus === 'Rejected' || lastAction.prevStatus === 'Confirmed') {
-      setVerdict(lastAction.id, lastAction.prevStatus as 'Rejected' | 'Confirmed');
-    } else {
-      resetToPending(lastAction.id);
-    }
-    setLastAction(null);
-    toast('Undone.');
-  }
-
   return (
     <div className="page">
       <PageHeader title="Verification" description="Review pending findings one at a time. Only a human verdict changes status." />
@@ -108,12 +124,9 @@ export function Verification() {
         ) : null}
       </div>
 
-      {/* Evidence beside AI analysis */}
       <div className="verify-grid">
         <section className="panel" aria-labelledby="verify-evidence-title">
-          <h2 id="verify-evidence-title" className="panel-title">
-            Evidence
-          </h2>
+          <h2 id="verify-evidence-title" className="panel-title">Evidence</h2>
           <div className="detail-head">
             <SeverityBadge severity={current.severity} />
             <span className="mono">{current.id}</span>
@@ -124,14 +137,20 @@ export function Verification() {
         </section>
 
         <section className="panel" aria-labelledby="verify-ai-title">
-          <h2 id="verify-ai-title" className="panel-title">
-            AI analysis · not verified
-          </h2>
-          <p className="ai-body">{current.ai}</p>
-          <p className="ai-fix">
-            <strong>Suggested fix:</strong> {current.fix}
-          </p>
-          <p className="muted mono">AI-generated · sample data · never changes status or score</p>
+          <h2 id="verify-ai-title" className="panel-title">AI analysis · not verified</h2>
+          {current.ai ? (
+            <>
+              <p className="ai-body">{current.ai}</p>
+              {current.fix ? (
+                <p className="ai-fix">
+                  <strong>Suggested fix:</strong> {current.fix}
+                </p>
+              ) : null}
+              <p className="muted mono">AI-generated · never changes status or score</p>
+            </>
+          ) : (
+            <p className="ai-body">No AI analysis yet. AI runs server-side once the backend is connected.</p>
+          )}
         </section>
       </div>
 
