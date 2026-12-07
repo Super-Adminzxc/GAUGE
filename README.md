@@ -4,10 +4,10 @@ GAUGE is an AI-assisted security assessment platform for the RM Woodworks ERP in
 
 The repository is a monorepo with two applications:
 
-- `backend/` — Laravel REST API (PHP) — still a folder skeleton (no code yet).
+- `backend/` — Laravel REST API (PHP) + server-side OWASP ZAP scanning.
 - `frontend/` — React single-page application (Vite + TypeScript).
 
-> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend is still a skeleton.
+> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend exposes API endpoints and runs server-side OWASP ZAP scans.
 
 ---
 
@@ -171,23 +171,77 @@ npm run build    # tsc + vite build
 npm test         # vitest
 ```
 
-## Next step: scaffold the Laravel backend
+## Running the backend (OWASP ZAP live scanning)
 
-The backend is still a folder skeleton. Framework installers expect an empty target, so scaffold into a temporary folder and merge it in:
+The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No database is required for scanning: jobs are **file-backed** under `backend/storage/app/scans/{id}` (`request.json`, `status.json`, `report.json`, `zap.log`). Scanning runs **server-side**; the browser never runs ZAP.
+
+### Prerequisites
+
+1. **PHP 8.4** + Composer, with `vendor/` installed in `backend/`.
+2. **Java 17+** (Java 23 tested). The runner auto-detects `JAVA_HOME`, a `java` on `PATH`, and common installs; set `JAVA_PATH=C:\Path\To\java.exe` (or `/usr/bin/java`) to override.
+3. **OWASP ZAP 2.17.1 Core.** The repo is pre-wired for `backend/tools/zap/ZAP_2.17.1/`, or run the installer:
+   ```powershell
+   cd backend
+   ./scripts/install-zap.ps1        # Windows; downloads + extracts ZAP Core
+   ```
+   ```bash
+   bash scripts/install-zap.sh      # macOS / Linux
+   ```
+   Or set `ZAP_PATH` to an existing `zap.bat` / `zap.sh`, a ZAP home directory, or a command on `PATH`.
+   `backend/tools/`, generated scans, and per-scan ZAP homes are git-ignored.
+
+### Backend setup
 
 ```powershell
-composer create-project laravel/laravel backend-tmp
-Copy-Item backend-tmp\* backend -Recurse -Force
-Remove-Item backend-tmp -Recurse -Force
+cd backend
+composer install
+Copy-Item .env.example .env        # if needed
+php artisan key:generate           # if APP_KEY is empty
+php artisan serve                  # http://127.0.0.1:8000
 ```
 
-After scaffolding:
+`.env` knobs (see `backend/.env.example`):
 
-1. Configure MySQL in `backend/.env` and run `php artisan migrate`.
-2. Set `QUEUE_CONNECTION=database` and `CACHE_STORE=file` (or `database`) so no Redis service is needed.
-3. Add the CORS / API base URL for the React app in `frontend/.env`.
-4. Add the Gemini key to `backend/.env` only.
-5. Implement the MVP vertical slice before adding live Nmap/ZAP execution.
+| Variable | Default | Purpose |
+|---|---|---|
+| `ZAP_PATH` | auto-detect `backend/tools/zap/ZAP_2.17.1` | `zap.bat` / `zap.sh`, ZAP home, or command name |
+| `JAVA_PATH` | auto-detect | Java executable |
+| `ZAP_PORT` | `8091` | First port tried; a per-scan free port is chosen (existing ZAP on `8080` is left alone) |
+| `ZAP_API_KEY` | `gauge-zap` | Per-scan random API key when left as the default |
+| `ZAP_STARTUP_TIMEOUT` / `ZAP_SCAN_TIMEOUT` / `ZAP_ACTIVE_SCAN_TIMEOUT` | `90` / `900` / `1800` | Seconds |
+| `ZAP_ALLOW_PRIVATE` | `false` | Allow loopback / private / reserved targets (development only) |
+| `ZAP_ALLOW_ACTIVE` | `false` | Enable **Full** (active) scans; baseline scans are spider + passive only |
+| `ZAP_KEEP_HOME` | `false` | Keep per-scan ZAP home directories under `backend/storage/app/zap-runs` |
+| `SCAN_DISPATCH` | `background` | `background` starts `php artisan zap:scan {id}`; `sync` runs inline (tests) |
+| `SCAN_DISK` | `scans` | Laravel disk holding scan files |
+| `FRONTEND_URL` | `http://localhost:5173` | Extra CORS origin |
+| `VITE_API_BASE_URL` (frontend) | _empty_ | API origin; empty uses the Vite `/api` proxy |
+
+### Live scan workflow (Scanner page)
+
+1. `cd frontend; npm run dev` (Vite `/api` proxies to `http://127.0.0.1:8000`, overridable with `VITE_API_PROXY_TARGET`).
+2. Create an assessment (`/app/assessments`) and add an authorized **target**: `domain`, `url`, `authorized_ips`, `exclusions`, `authorization_reference`, and `valid_from` / `valid_until`. Scope rules apply; out-of-scope, excluded, expired, or unauthorized targets are rejected server-side. Private / loopback / reserved addresses are blocked unless `ZAP_ALLOW_PRIVATE=true`.
+3. Select the assessment in the sidebar, open **Scanners → OWASP ZAP → Run scan**.
+4. Pick an existing target (URL is prefilled) or enter a URL, choose **Baseline** (spider + passive; recommended) or **Full** (active scanning; only when `ZAP_ALLOW_ACTIVE=true`, and only with explicit authorization), confirm authorization, and run.
+5. Progress, live ZAP logs, and alert/risk counts are shown. When ZAP returns its **traditional JSON** report, it is fed straight into the existing `importZap` workflow: findings are created as **Pending**, evidence/solution/reference are preserved, re-imports de-duplicate on `pluginid + endpoint`, and the raw report is kept. Human verification (Confirmed / Rejected, reject note, remediation notes) is unchanged. **AI remains advisory** and never changes status or score. A scan that completes with **no alerts** simply reports nothing to import.
+
+### API
+
+```text
+GET  /api/v1/health
+POST /api/v1/scans            { url, profile?, assessment_id?, target_id?, target?, confirm_authorized, confirm_active? }
+GET  /api/v1/scans/{id}
+GET  /api/v1/scans/{id}/report   → ZAP traditional JSON (frontend `importZap` input)
+```
+`POST /api/v1/scans` returns `202` immediately; poll `GET /api/v1/scans/{id}` until `status` is `completed` or `failed`. `profile: "full"` requires `ZAP_ALLOW_ACTIVE=true`. A single scan runs at a time per backend; each scan uses its own ZAP home and port and leaves any ZAP instance you already had open untouched.
+
+### Backend tests + style
+
+```powershell
+cd backend
+php artisan test --compact
+vendor/bin/pint --dirty --format agent
+```
 
 ---
 

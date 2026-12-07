@@ -5,6 +5,7 @@ import { PageHeader } from '../components/PageHeader';
 import { DataTable, type Column } from '../components/DataTable';
 import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { EvidenceViewer } from '../components/EvidenceViewer';
+import { LiveScanDialog } from '../components/LiveScanDialog';
 import { Badge } from '../components/badges';
 import { useAppStore, type ZapImportPreview, type NmapImportPreview } from '../../store/AppStore';
 import { inDateWindow, todayISO } from '../../lib/time';
@@ -15,6 +16,7 @@ type Tool = 'ZAP' | 'Nmap';
 export function Scanners() {
   const { loading, error, scans, assessments, targets, selectedAssessment, canMutate, previewZap, importZap, previewNmap, importNmap, ai } = useAppStore();
   const [importTool, setImportTool] = useState<Tool | null>(null);
+  const [liveScanOpen, setLiveScanOpen] = useState(false);
   const [toolFilter, setToolFilter] = useState<ScanTool | ''>('');
   const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
 
@@ -84,8 +86,14 @@ export function Scanners() {
               <FileJson size={16} aria-hidden="true" /> Import ZAP report
             </button>
           </div>
-          <p className="muted">Live scanning: not connected (needs backend)</p>
-          <button type="button" className="btn btn-outlined" disabled title="Server-side scanning is not connected yet.">
+          <p className="muted">Run a live server-side OWASP ZAP scan on an authorized target, then import findings.</p>
+          <button
+            type="button"
+            className="btn btn-outlined"
+            disabled={!canMutate || !selectedAssessment}
+            title={!selectedAssessment ? 'Select an assessment in the sidebar first.' : 'Run a live OWASP ZAP scan.'}
+            onClick={() => setLiveScanOpen(true)}
+          >
             <ScanLine size={16} aria-hidden="true" /> Run scan
           </button>
         </section>
@@ -168,6 +176,17 @@ export function Scanners() {
           importNmap={importNmap}
           hasAssessment={Boolean(selectedAssessment)}
           canMutate={canMutate}
+        />
+      ) : null}
+
+      {liveScanOpen && selectedAssessment ? (
+        <LiveScanDialog
+          assessment={selectedAssessment}
+          targets={targets}
+          canMutate={canMutate}
+          previewZap={previewZap}
+          importZap={importZap}
+          onClose={() => setLiveScanOpen(false)}
         />
       ) : null}
     </div>

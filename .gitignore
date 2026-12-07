@@ -19,6 +19,15 @@ docs
 /backend/.env.backup
 /backend/.phpunit.result.cache
 
+# ZAP distribution and generated scan artifacts (install with backend/scripts/install-zap.ps1)
+/backend/tools/
+/backend/storage/app/scans/*
+!/backend/storage/app/scans/.gitkeep
+/backend/storage/app/tmp/
+/backend/storage/app/zap-runs/
+/backend/storage/app/zap-help/
+/backend/storage/app/zap-test-*
+
 # --- Frontend (React / Vite) ---
 /frontend/node_modules/
 /frontend/dist/
