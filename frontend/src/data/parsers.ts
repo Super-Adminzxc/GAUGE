@@ -17,8 +17,10 @@ export interface ZapAlert {
   title: string;
   risk: Severity;
   riskdesc: string;
+  confidence: string;
   description: string;
   solution: string;
+  reference: string;
   endpoint: string;
   evidence: string;
   cweid: string;
@@ -44,8 +46,11 @@ interface ZapRawAlert {
   alert?: string;
   riskcode?: string | number;
   riskdesc?: string;
+  confidence?: string | number;
+  confidencedesc?: string;
   desc?: string;
   solution?: string;
+  reference?: string;
   cweid?: string;
   instances?: ZapInstance[];
 }
@@ -64,6 +69,21 @@ function mapRisk(code: string | number): Severity {
     default:
       return 'Informational';
   }
+}
+
+const CONFIDENCE_LABELS: Record<string, string> = {
+  '0': 'False Positive',
+  '1': 'Low',
+  '2': 'Medium',
+  '3': 'High',
+};
+
+/** ZAP reports confidence as a code plus a label; keep the label when present. */
+function mapConfidence(raw: ZapRawAlert): string {
+  const desc = String(raw.confidencedesc ?? '').trim();
+  if (desc) return desc;
+  const code = String(raw.confidence ?? '').trim();
+  return CONFIDENCE_LABELS[code] ?? '';
 }
 
 /** Parse a ZAP traditional JSON report. Throws a friendly Error on bad input. */
@@ -108,8 +128,10 @@ export function parseZapReport(text: string): ZapReport {
         title: String(raw.alert ?? pluginId),
         risk: mapRisk(raw.riskcode ?? '0'),
         riskdesc: String(raw.riskdesc ?? ''),
+        confidence: mapConfidence(raw),
         description: String(raw.desc ?? ''),
         solution: String(raw.solution ?? ''),
+        reference: String(raw.reference ?? ''),
         endpoint,
         evidence,
         cweid: String(raw.cweid ?? ''),

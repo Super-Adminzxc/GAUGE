@@ -1,19 +1,22 @@
 import { useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { SeverityBadge } from '../components/badges';
 import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { EvidenceViewer } from '../components/EvidenceViewer';
 import { useAppStore } from '../../store/AppStore';
+import { plainText } from '../../lib/text';
 
 /**
  * Verification queue: pending findings one at a time, evidence beside AI analysis.
  * Only a human verdict changes status. Confirm records the note (required for Reject).
  */
 export function Verification() {
-  const { loading, error, findings, setVerdict, addNote, resetToPending, canMutate, toast } = useAppStore();
+  const { loading, error, findings, setVerdict, addNote, resetToPending, runAiInterpretation, canMutate, toast, ai } = useAppStore();
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState('');
   const [lastAction, setLastAction] = useState<{ id: string; prevStatus: string } | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
 
   if (loading) {
     return (
@@ -103,6 +106,15 @@ export function Verification() {
     setNote('');
   }
 
+  async function analyzeCurrent() {
+    setAiBusy(true);
+    try {
+      await runAiInterpretation(current.id);
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   return (
     <div className="page">
       <PageHeader title="Verification" description="Review pending findings one at a time. Only a human verdict changes status." />
@@ -134,23 +146,47 @@ export function Verification() {
           <h3 className="detail-title">{current.title}</h3>
           <p className="mono detail-endpoint">{current.endpoint}</p>
           <EvidenceViewer source={current.source} evidence={current.evidence} />
+          {current.fix ? (
+            <>
+              <h3 className="block-label">{current.source === 'OWASP ZAP' ? 'Scanner solution (ZAP)' : 'Scanner solution'}</h3>
+              <p className="detail-text">{plainText(current.fix)}</p>
+            </>
+          ) : null}
         </section>
 
         <section className="panel" aria-labelledby="verify-ai-title">
           <h2 id="verify-ai-title" className="panel-title">AI analysis · not verified</h2>
-          {current.ai ? (
+          {current.aiAnalysis ? (
             <>
-              <p className="ai-body">{current.ai}</p>
-              {current.fix ? (
-                <p className="ai-fix">
-                  <strong>Suggested fix:</strong> {current.fix}
-                </p>
+              <p className="ai-body">{current.aiAnalysis.explanation}</p>
+              {current.aiAnalysis.technical ? <p className="ai-body"><strong>Technical:</strong> {current.aiAnalysis.technical}</p> : null}
+              {current.aiAnalysis.impact ? <p className="ai-body"><strong>Potential impact:</strong> {current.aiAnalysis.impact}</p> : null}
+              {current.aiAnalysis.verificationSteps.length ? (
+                <>
+                  <p className="ai-body"><strong>Checks a human should perform:</strong></p>
+                  <ul className="ai-list">
+                    {current.aiAnalysis.verificationSteps.map((step, i) => <li key={i}>{step}</li>)}
+                  </ul>
+                </>
               ) : null}
-              <p className="muted mono">AI-generated · never changes status or score</p>
+              {current.aiAnalysis.limitations ? <p className="ai-body"><strong>Limitations:</strong> {current.aiAnalysis.limitations}</p> : null}
             </>
           ) : (
-            <p className="ai-body">No AI analysis yet. AI runs server-side once the backend is connected.</p>
+            <p className="ai-body">No AI interpretation yet. AI explains scanner evidence and never confirms a finding.</p>
           )}
+          {current.aiRemediation ? (
+            <p className="ai-body">
+              <strong>AI remediation priority:</strong> {current.aiRemediation.priority}
+              {current.aiRemediation.priorityReason ? ` — ${current.aiRemediation.priorityReason}` : ''}
+            </p>
+          ) : null}
+          <div className="verdict-actions">
+            <button type="button" className="btn btn-outlined" disabled={!canMutate || !ai.configured || aiBusy} onClick={analyzeCurrent}>
+              <Sparkles size={16} aria-hidden="true" /> {aiBusy ? 'Analyzing…' : current.aiAnalysis ? 'Re-run AI analysis' : 'Run AI analysis'}
+            </button>
+          </div>
+          {!ai.configured ? <p className="muted mono ai-config-hint">AI is not configured. Set the AI env vars in frontend/.env to enable analysis.</p> : null}
+          <p className="muted mono">AI-generated · never changes status or score</p>
         </section>
       </div>
 

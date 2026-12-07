@@ -17,6 +17,26 @@ export interface Remediation {
   retestNote?: string;
 }
 
+/** AI interpretation of one scanner finding. Advisory only — never changes status. */
+export interface AiInterpretation {
+  explanation: string;
+  technical: string;
+  impact: string;
+  whyItMatters: string;
+  verificationSteps: string[];
+  limitations: string;
+}
+
+/** AI remediation guidance for one scanner finding. Advisory only. */
+export interface AiRemediation {
+  actions: string[];
+  approach: string;
+  improvements: string[];
+  priority: string;
+  priorityReason: string;
+  verificationSteps: string[];
+}
+
 export interface Finding {
   id: string;
   assessmentId: string;
@@ -33,8 +53,20 @@ export interface Finding {
   evidence: string;
   /** Human/scanner description of the issue (e.g. ZAP `desc`). */
   description?: string;
-  /** AI analysis — always "not verified"; empty until a backend provides it. */
+  /** Scanner-reported confidence (e.g. ZAP `confidencedesc`), when present. */
+  confidence?: string;
+  /** Original scanner reference text (e.g. ZAP `reference`), when present. */
+  reference?: string;
+  /** Legacy free-text AI analysis. Structured results live in aiAnalysis/aiRemediation. */
   ai: string;
+  /** Structured AI interpretation. Always labeled "not verified" in the UI. */
+  aiAnalysis?: AiInterpretation;
+  /** Structured AI remediation. Always labeled "not verified" in the UI. */
+  aiRemediation?: AiRemediation;
+  /** Model that produced the AI content. */
+  aiModel?: string;
+  /** Timestamp of the last AI generation (YYYY-MM-DD HH:mm). */
+  aiGeneratedAt?: string;
   /** Suggested fix. For ZAP imports this is the scanner's own solution, not AI. */
   fix: string;
   impact?: string;

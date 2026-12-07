@@ -409,6 +409,9 @@
 }
 
 /* ---- Page header / template ---- */
+.page-back {
+  margin-bottom: 0.75rem;
+}
 .page-header {
   display: flex;
   align-items: flex-start;
@@ -788,6 +791,46 @@
 .ai-chip {
   color: var(--ai);
   border-color: var(--ai-border);
+}
+.ai-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.ai-meta {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.ai-list {
+  margin: 0 0 0.5rem;
+  padding-left: 1.1rem;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.ai-list li + li {
+  margin-top: 0.2rem;
+}
+.ai-config-hint {
+  margin: 0.5rem 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.reference-block {
+  margin-top: 0.75rem;
+}
+.reference-block summary {
+  cursor: pointer;
+}
+.import-sample-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.5rem 0;
+  font-size: 12px;
 }
 
 .detail-grid {

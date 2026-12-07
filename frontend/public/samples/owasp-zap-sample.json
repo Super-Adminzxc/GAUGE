@@ -1,0 +1,186 @@
+{
+  "@programName": "ZAProxy",
+  "@version": "2.15.0",
+  "@generated": "2026-12-01T09:30:00Z",
+  "@note": "SAMPLE DATA ONLY — synthetic OWASP ZAP traditional JSON fixture for testing the GAUGE import -> AI assessor -> human verification workflow. This is not a real scan of RM Woodworks or any live system.",
+  "site": [
+    {
+      "@name": "https://example.com",
+      "@host": "example.com",
+      "@port": "443",
+      "@ssl": "true",
+      "alerts": [
+        {
+          "pluginid": "10016",
+          "alertRef": "10016",
+          "alert": "Content Security Policy (CSP) Header Not Set",
+          "riskcode": "2",
+          "confidence": "3",
+          "riskdesc": "Medium (High)",
+          "confidencedesc": "High",
+          "desc": "Content Security Policy (CSP) is an added layer of security that helps detect and mitigate certain types of attacks, including Cross Site Scripting (XSS) and data injection attacks.",
+          "instances": [
+            {
+              "uri": "https://example.com/",
+              "method": "GET",
+              "param": "",
+              "attack": "",
+              "evidence": "Content-Security-Policy header is missing from the response.",
+              "otherinfo": ""
+            }
+          ],
+          "count": "1",
+          "solution": "Ensure that your web server, application server, load balancer, etc. is configured to set the Content-Security-Policy header.",
+          "otherinfo": "",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP",
+          "cweid": "693",
+          "wascid": "15",
+          "sourceid": "3"
+        },
+        {
+          "pluginid": "40018",
+          "alertRef": "40018",
+          "alert": "SQL Injection",
+          "riskcode": "3",
+          "confidence": "2",
+          "riskdesc": "High (Medium)",
+          "confidencedesc": "Medium",
+          "desc": "SQL injection may be possible. The scanner detected a database error in the response after submitting a crafted parameter value.",
+          "instances": [
+            {
+              "uri": "https://example.com/products/search",
+              "method": "GET",
+              "param": "q",
+              "attack": "' OR '1'='1",
+              "evidence": "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version",
+              "otherinfo": ""
+            }
+          ],
+          "count": "1",
+          "solution": "Use parameterized queries or prepared statements. Validate and sanitize all user input, and avoid exposing database error messages.",
+          "otherinfo": "",
+          "reference": "https://owasp.org/www-community/attacks/SQL_Injection",
+          "cweid": "89",
+          "wascid": "19",
+          "sourceid": "1"
+        },
+        {
+          "pluginid": "10021",
+          "alertRef": "10021",
+          "alert": "X-Content-Type-Options Header Missing",
+          "riskcode": "1",
+          "confidence": "3",
+          "riskdesc": "Low (High)",
+          "confidencedesc": "High",
+          "desc": "The Anti-MIME-Sniffing header X-Content-Type-Options was not set to 'nosniff'. This allows older versions of Internet Explorer and Chrome to perform MIME-sniffing on the response body.",
+          "instances": [
+            {
+              "uri": "https://example.com/login",
+              "method": "GET",
+              "param": "",
+              "attack": "",
+              "evidence": "X-Content-Type-Options header is missing from the response.",
+              "otherinfo": ""
+            }
+          ],
+          "count": "1",
+          "solution": "Ensure that the web server sets the X-Content-Type-Options header to 'nosniff' on all responses.",
+          "otherinfo": "",
+          "reference": "https://owasp.org/www-project-secure-headers/",
+          "cweid": "693",
+          "wascid": "15",
+          "sourceid": "3"
+        },
+        {
+          "pluginid": "10038",
+          "alertRef": "10038",
+          "alert": "Content-Type Header Missing",
+          "riskcode": "0",
+          "confidence": "2",
+          "riskdesc": "Informational (Medium)",
+          "confidencedesc": "Medium",
+          "desc": "The response does not include a Content-Type header, so the browser may attempt to infer the content type.",
+          "instances": [
+            {
+              "uri": "https://example.com/assets/app.js",
+              "method": "GET",
+              "param": "",
+              "attack": "",
+              "evidence": "Content-Type header is absent.",
+              "otherinfo": ""
+            }
+          ],
+          "count": "1",
+          "solution": "Set an explicit Content-Type header on every response.",
+          "otherinfo": "",
+          "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Type",
+          "cweid": "693",
+          "wascid": "15",
+          "sourceid": "3"
+        }
+      ]
+    },
+    {
+      "@name": "https://app.example.com",
+      "@host": "app.example.com",
+      "@port": "443",
+      "@ssl": "true",
+      "alerts": [
+        {
+          "pluginid": "10020",
+          "alertRef": "10020",
+          "alert": "Anti-clickjacking Header Missing",
+          "riskcode": "2",
+          "confidence": "3",
+          "riskdesc": "Medium (High)",
+          "confidencedesc": "High",
+          "desc": "The response does not include either a Content-Security-Policy 'frame-ancestors' directive or an X-Frame-Options header, so the page may be framed by a malicious site.",
+          "instances": [
+            {
+              "uri": "https://app.example.com/dashboard",
+              "method": "GET",
+              "param": "",
+              "attack": "",
+              "evidence": "X-Frame-Options header is missing from the response.",
+              "otherinfo": ""
+            }
+          ],
+          "count": "1",
+          "solution": "Set the Content-Security-Policy 'frame-ancestors' directive or the X-Frame-Options header to restrict framing.",
+          "otherinfo": "",
+          "reference": "https://owasp.org/www-community/attacks/Clickjacking",
+          "cweid": "1021",
+          "wascid": "15",
+          "sourceid": "3"
+        },
+        {
+          "pluginid": "10023",
+          "alertRef": "10023",
+          "alert": "Information Disclosure - Debug Error Messages",
+          "riskcode": "1",
+          "confidence": "2",
+          "riskdesc": "Low (Medium)",
+          "confidencedesc": "Medium",
+          "desc": "The application returned a debug or stack-trace style message that may reveal implementation details.",
+          "instances": [
+            {
+              "uri": "https://app.example.com/api/orders/999999",
+              "method": "GET",
+              "param": "id",
+              "attack": "999999",
+              "evidence": "TypeError: Cannot read properties of undefined (reading 'customer') at /app/server/orders.js:42",
+              "otherinfo": ""
+            }
+          ],
+          "count": "1",
+          "solution": "Disable debug output in production and return generic error messages. Log details server-side only.",
+          "otherinfo": "",
+          "reference": "https://owasp.org/www-community/Improper_Error_Handling",
+          "cweid": "209",
+          "wascid": "13",
+          "sourceid": "1"
+        }
+      ]
+    }
+  ]
+}

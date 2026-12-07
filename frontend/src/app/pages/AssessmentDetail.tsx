@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { SeverityBadge, StatusBadge, Badge } from '../components/badges';
 import { DataTable, type Column } from '../components/DataTable';
@@ -16,6 +17,15 @@ const ITEM_STATUSES: ChecklistItemStatus[] = ['Not tested', 'Passed', 'Failed', 
 
 const EMPTY_TARGET = { name: '', url: '', domain: '', authorizedIps: '', ports: '', includedEndpoints: '', exclusions: '', authorizationReference: '', validFrom: '', validUntil: '' };
 
+/** Deterministic back link to the assessment table (the sidebar is not the only way out). */
+function BackToAssessments() {
+  return (
+    <Link to="/app/assessments" className="btn btn-outlined btn-sm page-back">
+      <ArrowLeft size={16} aria-hidden="true" /> Back to Assessments
+    </Link>
+  );
+}
+
 export function AssessmentDetail() {
   const { id } = useParams();
   const { loading, error, assessments } = useAppStore();
@@ -24,6 +34,7 @@ export function AssessmentDetail() {
   if (loading) {
     return (
       <div className="page">
+        <BackToAssessments />
         <PageHeader title="Assessment" description="Summary, scope, recon, scans, checklists, findings and reports." />
         <LoadingState label="Loading assessment…" />
       </div>
@@ -32,6 +43,7 @@ export function AssessmentDetail() {
   if (error) {
     return (
       <div className="page">
+        <BackToAssessments />
         <PageHeader title="Assessment" description="Summary, scope, recon, scans, checklists, findings and reports." />
         <ErrorState message={error} />
       </div>
@@ -51,6 +63,7 @@ export function AssessmentDetail() {
 
   return (
     <div className="page">
+      <BackToAssessments />
       <PageHeader title={a.name} description={`${a.assessor} · ${a.dates ?? 'no dates set'}`} action={<span className={`chip ${a.status === 'Completed' ? 'status-confirmed' : 'status-pending'}`}>{a.status}</span>} />
 
       <div className="tabs" role="tablist" aria-label="Assessment sections">

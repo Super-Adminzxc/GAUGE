@@ -7,7 +7,7 @@ The repository is a monorepo with two applications:
 - `backend/` — Laravel REST API (PHP) — still a folder skeleton (no code yet).
 - `frontend/` — React single-page application (Vite + TypeScript).
 
-> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no sample/demo data, no simulated scanning, and no AI in the frontend. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend is still a skeleton.
+> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend is still a skeleton.
 
 ---
 
@@ -60,6 +60,7 @@ src/
 │   ├── repository.ts          # Persistence layer (localStorage; swappable for /api/v1)
 │   └── parsers.ts             # ZAP JSON + Nmap XML parsers (native JSON.parse/DOMParser)
 ├── lib/
+│   ├── ai.ts                  # Optional AI assessor (interpretation + remediation)
 │   ├── scoring.ts             # Score = 100 − weights of Confirmed (not Fixed) findings
 │   └── time.ts                # Local date/time helpers
 ├── app/
@@ -112,7 +113,7 @@ All old `/app/*` routes redirect to their new home; unknown `/app/*` routes show
 - **Rejecting requires a note.** Marking Fixed requires a retest note and an Assessor/Admin role.
 - **Raw scanner output is preserved untouched**, and parsed data is stored separately from it.
 - **Scans are only allowed** against targets with an authorization reference inside a valid date window.
-- **No real keys, no password storage, no AI/tool credentials** in the frontend.
+- **No real keys, no password storage, no tool credentials** in the frontend. The AI key is optional and local-demo only; use the backend proxy mode for anything real.
 
 ---
 
@@ -133,8 +134,30 @@ It is backed by `localStorage` today; swapping it for real HTTP calls should not
 
 ### Import formats
 
-- **OWASP ZAP** — traditional JSON (`site[].alerts[]`). `riskcode` 3/2/1/0 maps to High/Medium/Low/Informational (ZAP has no Critical). One finding per alert, evidence built from instances, ZAP `solution` stored as the suggested fix (not AI). Re-imports de-duplicate on `pluginid + endpoint` within an assessment.
+- **OWASP ZAP** — traditional JSON (`site[].alerts[]`). `riskcode` 3/2/1/0 maps to High/Medium/Low/Informational (ZAP has no Critical). One finding per alert, evidence built from instances, ZAP `confidencedesc`, `reference` and `solution` preserved (the solution is the scanner's, not AI). Re-imports de-duplicate on `pluginid + endpoint` within an assessment.
 - **Nmap** — XML (`-oX`): hosts, hostnames, ports, services. Fills the Recon tabs (Hosts, Ports & Services, DNS). Optional "create informational findings from open ports and exposed versions" (off by default).
+
+### AI assessor (optional)
+
+`src/lib/ai.ts` is the single AI integration point. It supports two modes:
+
+| Mode | Env vars | Use |
+|---|---|---|
+| Backend proxy (recommended) | `VITE_AI_ENDPOINT` (+ optional `VITE_AI_MODEL`) | A backend holds the key and returns structured JSON. No key in the browser. |
+| Direct browser call | `VITE_AI_PROVIDER` + `VITE_AI_API_KEY` (+ optional `VITE_AI_MODEL`/`VITE_AI_BASE_URL`) | Local demo only — the key is visible to the browser. |
+
+Supported providers: `gemini`, `openai`, `deepseek` (OpenAI-compatible). Copy `frontend/.env.example` to `frontend/.env` to configure. When neither mode is set, the AI buttons are disabled and the UI states that AI is not configured.
+
+Two advisory actions are available from a finding: **AI interpretation** (explanation, technical meaning, impact, checks to perform, limitations) and **AI remediation** (actions, approach, priority and reason, post-fix checks). Both are always labeled *not verified*; neither changes a finding's status or the posture score.
+
+### Try the OWASP ZAP workflow
+
+1. Create an assessment (`/app/assessments`).
+2. Open **Scanners** → **Import ZAP report** → **Load sample ZAP report** (a clearly labeled synthetic fixture), or choose your own ZAP traditional JSON export.
+3. Confirm the preview → **Import**.
+4. Open **Findings**, select an imported finding, then **Run AI analysis** / **Suggest remediation** (if AI is configured).
+5. Open **Verification** and mark it **Confirmed** or **Rejected** (rejecting needs a note). Only that human verdict changes the score.
+6. Return to **Overview** to see the counters, severity distribution and score history update.
 
 ---
 

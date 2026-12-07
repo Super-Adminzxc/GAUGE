@@ -13,7 +13,7 @@ import type { Scan, ScanTool } from '../../types';
 type Tool = 'ZAP' | 'Nmap';
 
 export function Scanners() {
-  const { loading, error, scans, assessments, targets, selectedAssessment, canMutate, previewZap, importZap, previewNmap, importNmap } = useAppStore();
+  const { loading, error, scans, assessments, targets, selectedAssessment, canMutate, previewZap, importZap, previewNmap, importNmap, ai } = useAppStore();
   const [importTool, setImportTool] = useState<Tool | null>(null);
   const [toolFilter, setToolFilter] = useState<ScanTool | ''>('');
   const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
@@ -70,7 +70,7 @@ export function Scanners() {
             <h2 id="zap-card" className="panel-title mono">
               OWASP ZAP
             </h2>
-            <Badge className="status-rejected">Not connected</Badge>
+            <Badge className="status-confirmed">Import ready</Badge>
           </div>
           <p className="muted">Web application vulnerability scanning.</p>
           <dl className="side-list">
@@ -95,7 +95,7 @@ export function Scanners() {
             <h2 id="nmap-card" className="panel-title mono">
               Nmap
             </h2>
-            <Badge className="status-rejected">Not connected</Badge>
+            <Badge className="status-confirmed">Import ready</Badge>
           </div>
           <p className="muted">Host, port and service discovery.</p>
           <dl className="side-list">
@@ -118,6 +118,9 @@ export function Scanners() {
 
       <p className="muted mono safety">{authorized ? `Scope authorized for ${selectedAssessment?.name}.` : 'Select an assessment with an authorized target in scope before scanning.'}</p>
       <p className="muted safety">Only scan systems you are authorized to test.</p>
+      <p className="muted mono safety">
+        AI assessor: {ai.configured ? `configured (${ai.mode === 'proxy' ? 'backend proxy' : ai.provider} · ${ai.model})` : 'not configured — AI actions stay disabled until the env vars are set'}
+      </p>
 
       <section className="panel" aria-labelledby="scan-history-title">
         <div className="panel-head-row">
@@ -191,6 +194,7 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
   const [nmapPreview, setNmapPreview] = useState<NmapImportPreview | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [createFindings, setCreateFindings] = useState(false);
+  const [isSample, setIsSample] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const accept = tool === 'ZAP' ? '.json,application/json' : '.xml,text/xml';
@@ -201,6 +205,7 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
     setZapPreview(null);
     setNmapPreview(null);
     setFile(null);
+    setIsSample(false);
     try {
       const text = await f.text();
       if (!text.trim()) {
@@ -218,6 +223,26 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
       }
     } catch (e) {
       setParseError(e instanceof Error ? e.message : 'Could not read that file.');
+    }
+  }
+
+  /** Load the clearly labeled synthetic fixture so the workflow can be tried without a live scan. */
+  async function loadSample() {
+    setParseError(null);
+    setZapPreview(null);
+    setNmapPreview(null);
+    setFile(null);
+    setIsSample(false);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}samples/owasp-zap-sample.json`);
+      if (!res.ok) throw new Error('Could not load the sample report.');
+      const text = await res.text();
+      const preview = previewZap(selectedAssessment?.id ?? '', text);
+      setZapPreview(preview);
+      setFile({ name: 'sample-zap-report.json', text });
+      setIsSample(true);
+    } catch (e) {
+      setParseError(e instanceof Error ? e.message : 'Could not load the sample report.');
     }
   }
 
@@ -257,6 +282,15 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
           <input ref={inputRef} type="file" accept={accept} className="sr-only" onChange={(e) => handleFile(e.target.files?.[0])} />
         </div>
 
+        {tool === 'ZAP' ? (
+          <div className="import-sample-row">
+            <button type="button" className="btn btn-outlined btn-sm" onClick={loadSample} disabled={!selectedAssessment}>
+              Load sample ZAP report
+            </button>
+            <span className="muted mono">Sample data (synthetic fixture)</span>
+          </div>
+        ) : null}
+
         {parseError ? <p className="field-error" role="alert">{parseError}</p> : null}
 
         {tool === 'ZAP' && zapPreview ? (
@@ -265,6 +299,7 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
               <strong>{zapPreview.total} alerts found, {zapPreview.duplicateCount} already imported.</strong>
             </p>
             <p className="muted">{zapPreview.newCount} new finding{zapPreview.newCount === 1 ? '' : 's'} will be created.</p>
+            {isSample ? <p className="muted mono">Sample data — not a real scan of RM Woodworks.</p> : null}
           </div>
         ) : null}
 

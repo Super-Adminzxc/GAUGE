@@ -9,6 +9,7 @@ import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { EvidenceViewer } from '../components/EvidenceViewer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAppStore } from '../../store/AppStore';
+import { plainText } from '../../lib/text';
 import { SEVERITIES, STATUSES, SOURCES, type Finding, type RemediationStatus, type Severity, type Status } from '../../types';
 
 type SortKey = 'id' | 'title' | 'severity' | 'status' | 'date';
@@ -18,13 +19,14 @@ const REMEDIATION_STATUSES: RemediationStatus[] = ['Open', 'In progress', 'Ready
 const SORT_KEYS: SortKey[] = ['id', 'title', 'severity', 'status', 'date'];
 
 export function Findings() {
-  const { loading, error, findings, assessments, setVerdict, setRemediation, markFixed, createFinding, canMutate, canMarkFixed, role } = useAppStore();
+  const { loading, error, findings, assessments, setVerdict, setRemediation, markFixed, createFinding, runAiInterpretation, runAiRemediation, canMutate, canMarkFixed, role, ai } = useAppStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [fixedDialog, setFixedDialog] = useState(false);
   const [retestNote, setRetestNote] = useState('');
+  const [aiBusy, setAiBusy] = useState<'interpret' | 'remediate' | null>(null);
   const [form, setForm] = useState({ severity: 'Low' as Severity, title: '', endpoint: '', description: '', evidence: '', impact: '' });
   const [formError, setFormError] = useState('');
 
@@ -92,6 +94,26 @@ export function Findings() {
     { key: 'assessment', header: 'Assessment', render: (f) => assessmentName(f.assessmentId) },
     { key: 'date', header: 'Date', render: (f) => <span className="mono">{f.date}</span> },
   ];
+
+  async function analyzeWithAi() {
+    if (!selected) return;
+    setAiBusy('interpret');
+    try {
+      await runAiInterpretation(selected.id);
+    } finally {
+      setAiBusy(null);
+    }
+  }
+
+  async function suggestAiRemediation() {
+    if (!selected) return;
+    setAiBusy('remediate');
+    try {
+      await runAiRemediation(selected.id);
+    } finally {
+      setAiBusy(null);
+    }
+  }
 
   function sortBy(key: SortKey) {
     if (sort === key) setParam('order', asc ? 'desc' : 'asc');
@@ -183,48 +205,124 @@ export function Findings() {
                 <h2 id="finding-detail-title" className="detail-title">{selected.title}</h2>
                 <p className="mono detail-endpoint">{selected.endpoint}</p>
 
-                <h3 className="block-label">Description</h3>
-                <p className="detail-text">{selected.description ?? selected.ai ?? '—'}</p>
+                <h3 className="block-label">Description (scanner)</h3>
+                <p className="detail-text">{plainText(selected.description) || '—'}</p>
 
                 <EvidenceViewer source={selected.source} evidence={selected.evidence} />
 
-                {/* AI analysis — always clearly labeled "not verified" */}
-                <div className="ai-panel">
-                  <h3 className="ai-title">
-                    <Sparkles size={14} aria-hidden="true" /> AI analysis · not verified
-                  </h3>
-                  {selected.ai ? (
-                    <>
-                      <p className="ai-body">{selected.ai}</p>
-                      {selected.fix ? (
-                        <p className="ai-fix">
-                          <strong>Suggested fix:</strong> {selected.fix}
-                        </p>
-                      ) : null}
-                    </>
-                  ) : (
-                    <>
-                      <p className="ai-body">No AI analysis yet. AI runs server-side once the backend is connected.</p>
-                      <button type="button" className="btn btn-outlined" disabled title="AI runs server-side once the backend is connected.">
-                        Run AI analysis
-                      </button>
-                    </>
-                  )}
-                </div>
+                {/* Scanner's own solution — kept separate from AI remediation */}
+                {selected.fix ? (
+                  <>
+                    <h3 className="block-label">{selected.source === 'OWASP ZAP' ? 'Scanner solution (ZAP)' : 'Suggested fix (scanner)'}</h3>
+                    <p className="detail-text">{plainText(selected.fix)}</p>
+                  </>
+                ) : null}
 
                 {selected.impact ? (
                   <>
-                    <h3 className="block-label">Impact</h3>
-                    <p className="detail-text">{selected.impact}</p>
+                    <h3 className="block-label">Scanner risk label</h3>
+                    <p className="detail-text">{plainText(selected.impact)}</p>
                   </>
                 ) : null}
 
-                {selected.fix ? (
-                  <>
-                    <h3 className="block-label">Suggested fix</h3>
-                    <p className="detail-text">{selected.fix}</p>
-                  </>
+                {selected.reference ? (
+                  <details className="reference-block">
+                    <summary className="block-label">Scanner reference</summary>
+                    <p className="detail-text">{plainText(selected.reference)}</p>
+                  </details>
                 ) : null}
+
+                {/* AI interpretation — always clearly labeled "not verified" */}
+                <div className="ai-panel">
+                  <div className="ai-head">
+                    <h3 className="ai-title">
+                      <Sparkles size={14} aria-hidden="true" /> AI interpretation · not verified
+                    </h3>
+                    <span className="ai-meta mono">{ai.configured ? `${ai.mode === 'proxy' ? 'proxy' : ai.provider} · ${ai.model}` : 'not configured'}</span>
+                  </div>
+                  {selected.aiAnalysis ? (
+                    <>
+                      <p className="ai-body">{selected.aiAnalysis.explanation}</p>
+                      {selected.aiAnalysis.technical ? <p className="ai-body"><strong>Technical:</strong> {selected.aiAnalysis.technical}</p> : null}
+                      {selected.aiAnalysis.impact ? <p className="ai-body"><strong>Potential impact:</strong> {selected.aiAnalysis.impact}</p> : null}
+                      {selected.aiAnalysis.whyItMatters ? <p className="ai-body"><strong>Why it matters:</strong> {selected.aiAnalysis.whyItMatters}</p> : null}
+                      {selected.aiAnalysis.verificationSteps.length ? (
+                        <>
+                          <p className="ai-body"><strong>Checks a human should perform:</strong></p>
+                          <ul className="ai-list">
+                            {selected.aiAnalysis.verificationSteps.map((step, i) => <li key={i}>{step}</li>)}
+                          </ul>
+                        </>
+                      ) : null}
+                      {selected.aiAnalysis.limitations ? <p className="ai-body"><strong>Limitations:</strong> {selected.aiAnalysis.limitations}</p> : null}
+                      <p className="ai-meta mono">Model {selected.aiModel ?? '—'} · generated {selected.aiGeneratedAt ?? '—'} · advisory only</p>
+                    </>
+                  ) : selected.ai ? (
+                    <p className="ai-body">{selected.ai}</p>
+                  ) : (
+                    <p className="ai-body">No AI interpretation yet. AI only explains the scanner evidence; it never confirms a finding.</p>
+                  )}
+                  <div className="verdict-actions">
+                    <button type="button" className="btn btn-outlined" disabled={!canMutate || !ai.configured || aiBusy !== null} onClick={analyzeWithAi}>
+                      <Sparkles size={16} aria-hidden="true" /> {aiBusy === 'interpret' ? 'Analyzing…' : selected.aiAnalysis ? 'Re-run AI analysis' : 'Run AI analysis'}
+                    </button>
+                  </div>
+                  {!ai.configured ? (
+                    <p className="muted mono ai-config-hint">AI is not configured. Set VITE_AI_PROVIDER + VITE_AI_API_KEY (local demo) or VITE_AI_ENDPOINT (backend proxy) in frontend/.env.</p>
+                  ) : null}
+                  {ai.warning ? <p className="muted mono ai-config-hint">{ai.warning}</p> : null}
+                </div>
+
+                {/* AI remediation — separate from the scanner's own solution */}
+                <div className="ai-panel">
+                  <div className="ai-head">
+                    <h3 className="ai-title">
+                      <Sparkles size={14} aria-hidden="true" /> AI remediation · not verified
+                    </h3>
+                    <span className="ai-meta mono">{ai.configured ? 'advisory only' : 'not configured'}</span>
+                  </div>
+                  {selected.aiRemediation ? (
+                    <>
+                      {selected.aiRemediation.actions.length ? (
+                        <>
+                          <p className="ai-body"><strong>Recommended actions:</strong></p>
+                          <ul className="ai-list">
+                            {selected.aiRemediation.actions.map((action, i) => <li key={i}>{action}</li>)}
+                          </ul>
+                        </>
+                      ) : null}
+                      {selected.aiRemediation.approach ? <p className="ai-body"><strong>Approach:</strong> {selected.aiRemediation.approach}</p> : null}
+                      {selected.aiRemediation.improvements.length ? (
+                        <>
+                          <p className="ai-body"><strong>Broader improvements:</strong></p>
+                          <ul className="ai-list">
+                            {selected.aiRemediation.improvements.map((item, i) => <li key={i}>{item}</li>)}
+                          </ul>
+                        </>
+                      ) : null}
+                      <p className="ai-body">
+                        <strong>Suggested priority:</strong> {selected.aiRemediation.priority}
+                        {selected.aiRemediation.priorityReason ? ` — ${selected.aiRemediation.priorityReason}` : ''}
+                      </p>
+                      {selected.aiRemediation.verificationSteps.length ? (
+                        <>
+                          <p className="ai-body"><strong>Verify after remediation:</strong></p>
+                          <ul className="ai-list">
+                            {selected.aiRemediation.verificationSteps.map((step, i) => <li key={i}>{step}</li>)}
+                          </ul>
+                        </>
+                      ) : null}
+                      <p className="ai-meta mono">Model {selected.aiModel ?? '—'} · generated {selected.aiGeneratedAt ?? '—'} · advisory only</p>
+                    </>
+                  ) : (
+                    <p className="ai-body">No AI remediation yet. The scanner's own solution above is preserved separately.</p>
+                  )}
+                  <div className="verdict-actions">
+                    <button type="button" className="btn btn-outlined" disabled={!canMutate || !ai.configured || aiBusy !== null} onClick={suggestAiRemediation}>
+                      <Sparkles size={16} aria-hidden="true" /> {aiBusy === 'remediate' ? 'Generating…' : selected.aiRemediation ? 'Re-run AI remediation' : 'Suggest remediation'}
+                    </button>
+                  </div>
+                </div>
 
                 {/* Remediation — Confirmed findings only */}
                 {selected.status === 'Confirmed' ? (
@@ -276,6 +374,7 @@ export function Findings() {
                   <div><dt>Assessment</dt><dd>{assessmentName(selected.assessmentId)}</dd></div>
                   <div><dt>Endpoint</dt><dd className="mono">{selected.endpoint}</dd></div>
                   <div><dt>Date</dt><dd className="mono">{selected.date}</dd></div>
+                  {selected.confidence ? <div><dt>Scanner confidence</dt><dd>{selected.confidence}</dd></div> : null}
                   {selected.remediation ? <div><dt>Remediation</dt><dd>{selected.remediation.status}</dd></div> : null}
                   {selected.pluginId ? <div><dt>ZAP plugin</dt><dd className="mono">{selected.pluginId}</dd></div> : null}
                   {selected.cweid ? <div><dt>CWE</dt><dd className="mono">{selected.cweid}</dd></div> : null}

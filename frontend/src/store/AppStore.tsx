@@ -3,6 +3,7 @@ import { computeScore, scoreBand } from '../lib/scoring';
 import { todayISO, timestampNow } from '../lib/time';
 import { parseNmapReport, parseZapReport, dedupeZapAlerts, type NmapReport, type ZapReport } from '../data/parsers';
 import { emptyWorkspace, repository } from '../data/repository';
+import { aiModelLabel, aiStatus, getAiConfig, runAi, type AiStatus } from '../lib/ai';
 import type {
   Assessment,
   Checklist,
@@ -74,6 +75,7 @@ interface AppStoreValue {
   canMutate: boolean;
   canMarkFixed: boolean;
   isAdmin: boolean;
+  ai: AiStatus;
 
   selectAssessment: (id: string | null) => void;
   setRole: (role: Role) => void;
@@ -103,6 +105,10 @@ interface AppStoreValue {
   resetToPending: (id: string) => boolean;
   setRemediation: (id: string, patch: Partial<Remediation>) => boolean;
   markFixed: (id: string, retestNote: string) => boolean;
+
+  /** AI assessor: interpretation and remediation. Advisory only — never changes status. */
+  runAiInterpretation: (id: string) => Promise<boolean>;
+  runAiRemediation: (id: string) => Promise<boolean>;
 
   createChecklist: (assessmentId: string, name: string, itemLabels: string[]) => boolean;
   updateChecklist: (id: string, name: string) => boolean;
@@ -362,6 +368,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       date: today,
       evidence: a.evidence,
       description: a.description,
+      confidence: a.confidence || undefined,
+      reference: a.reference || undefined,
       fix: a.solution,
       impact: a.riskdesc,
       ai: '',
@@ -616,6 +624,72 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     return true;
   };
 
+  /* ------------------------------ AI assessor ----------------------------- */
+
+  const runAiInterpretation: AppStoreValue['runAiInterpretation'] = async (id) => {
+    if (!canMutate) {
+      toast('Viewer role cannot change data.', 'error');
+      return false;
+    }
+    const finding = workspaceRef.current.findings.find((f) => f.id === id);
+    if (!finding) return false;
+    try {
+      const result = await runAi('interpret', finding);
+      const interpretation = result.interpretation;
+      if (!interpretation) throw new Error('The AI returned no interpretation.');
+      const cfg = getAiConfig();
+      commit((prev) =>
+        withActivity(
+          {
+            ...prev,
+            findings: prev.findings.map((f) =>
+              f.id === id ? { ...f, aiAnalysis: interpretation, aiModel: aiModelLabel(cfg), aiGeneratedAt: timestampNow() } : f,
+            ),
+          },
+          'AI interpretation',
+          id,
+        ),
+      );
+      toast('AI interpretation added · not verified.', 'success');
+      return true;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'AI analysis failed.', 'error');
+      return false;
+    }
+  };
+
+  const runAiRemediation: AppStoreValue['runAiRemediation'] = async (id) => {
+    if (!canMutate) {
+      toast('Viewer role cannot change data.', 'error');
+      return false;
+    }
+    const finding = workspaceRef.current.findings.find((f) => f.id === id);
+    if (!finding) return false;
+    try {
+      const result = await runAi('remediate', finding);
+      const remediation = result.remediation;
+      if (!remediation) throw new Error('The AI returned no remediation.');
+      const cfg = getAiConfig();
+      commit((prev) =>
+        withActivity(
+          {
+            ...prev,
+            findings: prev.findings.map((f) =>
+              f.id === id ? { ...f, aiRemediation: remediation, aiModel: aiModelLabel(cfg), aiGeneratedAt: timestampNow() } : f,
+            ),
+          },
+          'AI remediation',
+          id,
+        ),
+      );
+      toast('AI remediation added · not verified.', 'success');
+      return true;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'AI remediation failed.', 'error');
+      return false;
+    }
+  };
+
   /* ------------------------------ checklists ----------------------------- */
 
   const createChecklist: AppStoreValue['createChecklist'] = (assessmentId, name, itemLabels) => {
@@ -726,6 +800,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     canMutate,
     canMarkFixed,
     isAdmin,
+    ai: aiStatus(),
     selectAssessment,
     setRole,
     setUserName,
@@ -748,6 +823,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     resetToPending,
     setRemediation,
     markFixed,
+    runAiInterpretation,
+    runAiRemediation,
     createChecklist,
     updateChecklist,
     deleteChecklist,

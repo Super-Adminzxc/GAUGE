@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseZapReport, dedupeZapAlerts, parseNmapReport } from './parsers';
 import type { Finding } from '../types';
@@ -12,9 +13,12 @@ const ZAP_JSON = JSON.stringify({
           pluginid: '10016',
           alert: 'Content Security Policy (CSP) Header Not Set',
           riskcode: '2',
-          riskdesc: 'Medium (Medium)',
+          confidence: '3',
+          riskdesc: 'Medium (High)',
+          confidencedesc: 'High',
           desc: 'CSP is an added layer of security.',
           solution: 'Ensure the CSP header is set.',
+          reference: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP',
           cweid: '693',
           instances: [{ uri: 'https://example.com/', method: 'GET', param: '', evidence: 'Content-Security-Policy: (absent)' }],
         },
@@ -55,6 +59,17 @@ describe('parseZapReport', () => {
     expect(report.alerts[0].endpoint).toBe('GET https://example.com/');
     expect(report.alerts[0].solution).toBe('Ensure the CSP header is set.');
     expect(report.alerts[0].cweid).toBe('693');
+    expect(report.alerts[0].confidence).toBe('High');
+    expect(report.alerts[0].reference).toContain('developer.mozilla.org');
+  });
+
+  it('falls back to the confidence code when no label is supplied', () => {
+    const report = parseZapReport(
+      JSON.stringify({
+        site: [{ alerts: [{ pluginid: '1', alert: 'a', riskcode: '2', confidence: '1' }] }],
+      }),
+    );
+    expect(report.alerts[0].confidence).toBe('Low');
   });
 
   it('maps riskcode 0 to Informational and 3 to High (no Critical)', () => {
@@ -72,6 +87,14 @@ describe('parseZapReport', () => {
 
   it('throws when there are no site entries', () => {
     expect(() => parseZapReport('{"foo": 1}')).toThrow(/site/);
+  });
+
+  it('the bundled sample fixture is a valid ZAP report', () => {
+    const text = readFileSync('public/samples/owasp-zap-sample.json', 'utf8');
+    const report = parseZapReport(text);
+    expect(report.alerts.length).toBeGreaterThan(0);
+    expect(report.alerts.some((a) => a.risk === 'High')).toBe(true);
+    expect(report.alerts.every((a) => a.endpoint.length > 0)).toBe(true);
   });
 });
 
