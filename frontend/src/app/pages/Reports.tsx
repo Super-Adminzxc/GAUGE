@@ -1,40 +1,104 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { useAppStore } from '../../store/AppStore';
-import { SAMPLE_ASSESSMENT_NAME, SAMPLE_ORG_NAME, targets } from '../../data/sample';
+import { computeScore, scoreBand } from '../../lib/scoring';
 
 const SECTIONS = ['assessment info', 'target', 'scope', 'methodology', 'summary', 'findings', 'verified vulnerabilities', 'evidence', 'severity', 'impact', 'remediation'];
 
 export function Reports() {
-  const { findings, score, band, canMutate } = useAppStore();
-  const [assessment, setAssessment] = useState(SAMPLE_ASSESSMENT_NAME);
+  const { loading, error, assessments, targets, findings, selectedAssessment, canMutate } = useAppStore();
+  const [assessmentId, setAssessmentId] = useState<string>(selectedAssessment?.id ?? '');
   const [selected, setSelected] = useState<Record<string, boolean>>(Object.fromEntries(SECTIONS.map((s) => [s, true])));
   const [history, setHistory] = useState<string[]>([]);
 
-  const confirmed = findings.filter((f) => f.status === 'Confirmed');
+  if (loading) {
+    return (
+      <div className="page">
+        <PageHeader title="Reports" description="Generate, preview and print reports." />
+        <LoadingState label="Loading reports…" />
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="page">
+        <PageHeader title="Reports" description="Generate, preview and print reports." />
+        <ErrorState message={error} />
+      </div>
+    );
+  }
+
+  const chosen = assessments.find((a) => a.id === assessmentId) ?? assessments[0] ?? null;
+  const chosenId = chosen?.id ?? '';
+  const assessmentFindings = findings.filter((f) => f.assessmentId === chosenId);
+  const target = targets.find((t) => t.assessmentId === chosenId) ?? null;
+  const score = computeScore(assessmentFindings);
+  const band = scoreBand(score);
+
+  const confirmed = assessmentFindings.filter((f) => f.status === 'Confirmed');
   const confirmedNotFixed = confirmed.filter((f) => f.remediation?.status !== 'Fixed');
-  const pending = findings.filter((f) => f.status === 'Pending');
-  const rejected = findings.filter((f) => f.status === 'Rejected');
-  const target = targets[0];
+  const pending = assessmentFindings.filter((f) => f.status === 'Pending');
+  const rejected = assessmentFindings.filter((f) => f.status === 'Rejected');
 
   const on = (s: string) => selected[s];
 
-  const report = useMemo(() => ({ assessment, score, band }), [assessment, score, band]);
-
   function generate() {
-    setHistory((p) => [`${SAMPLE_ASSESSMENT_NAME} · score ${score} · ${new Date().toISOString().slice(0, 10)}`, ...p]);
+    const label = `${chosen?.name ?? 'Assessment'} · score ${score} · ${new Date().toISOString().slice(0, 10)}`;
+    setHistory((p) => [label, ...p]);
+  }
+
+  async function downloadJson() {
+    const doc = {
+      generatedAt: new Date().toISOString(),
+      assessment: chosen?.name ?? '',
+      target: target?.name ?? '',
+      score,
+      band,
+      sections: SECTIONS.filter(on),
+      findings: {
+        confirmed: confirmedNotFixed.map((f) => ({ id: f.id, severity: f.severity, title: f.title, endpoint: f.endpoint })),
+        pending: pending.map((f) => ({ id: f.id, severity: f.severity, title: f.title })),
+        rejected: rejected.map((f) => ({ id: f.id, severity: f.severity, title: f.title })),
+      },
+    };
+    const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gauge-report-${chosenId || 'workspace'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (!chosen || assessmentFindings.length === 0) {
+    return (
+      <div className="page">
+        <PageHeader title="Reports" description="Generate, preview and print reports." />
+        <EmptyState
+          title={chosen ? 'No findings to report' : 'Select an assessment'}
+          message={chosen ? 'Reports are built from an assessment’s findings. Import scanner results or add findings first.' : 'Create an assessment and add findings before generating a report.'}
+        />
+      </div>
+    );
   }
 
   return (
     <div className="page report-page">
-      <PageHeader title="Reports" description="Generate, preview and print. Confirmed findings are separate from pending and rejected. sample data" />
+      <PageHeader title="Reports" description="Generate, preview and print. Confirmed findings are separate from pending and rejected." />
 
       <div className="two-col">
-        {/* Generate */}
         <section className="panel" aria-labelledby="gen-title">
           <h2 id="gen-title" className="panel-title">Generate</h2>
-          <label className="field"><span className="field-label">Assessment</span>
-            <input value={assessment} onChange={(e) => setAssessment(e.target.value)} />
+          <label className="field">
+            <span className="field-label">Assessment</span>
+            <select value={chosenId} onChange={(e) => setAssessmentId(e.target.value)}>
+              {assessments.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
           </label>
           <fieldset className="section-picker">
             <legend className="field-label">Sections</legend>
@@ -46,27 +110,38 @@ export function Reports() {
             ))}
           </fieldset>
           <div className="verdict-actions">
-            <button type="button" className="btn btn-primary" disabled={!canMutate} onClick={generate}>Generate</button>
-            <button type="button" className="btn btn-outlined" onClick={() => window.print()}>Print to PDF</button>
+            <button type="button" className="btn btn-primary" disabled={!canMutate} onClick={generate}>
+              Generate
+            </button>
+            <button type="button" className="btn btn-outlined" onClick={() => window.print()}>
+              Print to PDF
+            </button>
+            <button type="button" className="btn btn-outlined" onClick={downloadJson}>
+              Download JSON
+            </button>
           </div>
           {!canMutate ? <p className="muted">Viewer can preview; generation is limited.</p> : null}
 
-          {/* Report history */}
           <h3 className="block-label">Report history</h3>
-          {history.length === 0 ? <p className="muted">No generated reports yet.</p> : (
-            <ul className="recent-list">{history.map((h, i) => <li key={i} className="recent-item mono">{h}</li>)}</ul>
+          {history.length === 0 ? (
+            <p className="muted">No generated reports yet.</p>
+          ) : (
+            <ul className="recent-list">
+              {history.map((h, i) => (
+                <li key={i} className="recent-item mono">{h}</li>
+              ))}
+            </ul>
           )}
         </section>
 
-        {/* Preview */}
         <section className="panel report-preview" aria-labelledby="preview-title">
           <h2 id="preview-title" className="panel-title">Preview</h2>
-          <div className="report-doc" data-report-score={report.score}>
-            {on('assessment info') ? <h3>{assessment}</h3> : null}
-            {on('target') ? <p><strong>Target:</strong> {SAMPLE_ORG_NAME} · {target?.name}</p> : null}
-            {on('scope') ? <p><strong>Scope:</strong> {target?.includedEndpoints.join(', ')} · exclusions {target?.exclusions.join(', ') || 'none'}</p> : null}
-            {on('methodology') ? <p><strong>Methodology:</strong> authorized scope; recon; scanning; AI-assisted triage; human verification. Frontend prototype; no live scanning.</p> : null}
-            {on('summary') ? <p><strong>Summary:</strong> Posture score {score} ({band}). Score = 100 − weights of Confirmed findings that are not Fixed. sample data</p> : null}
+          <div className="report-doc" data-report-score={score}>
+            {on('assessment info') ? <h3>{chosen.name}</h3> : null}
+            {on('target') ? <p><strong>Target:</strong> {target?.name ?? '—'}</p> : null}
+            {on('scope') ? <p><strong>Scope:</strong> {target?.includedEndpoints.join(', ') || '—'} · exclusions {target?.exclusions.join(', ') || 'none'}</p> : null}
+            {on('methodology') ? <p><strong>Methodology:</strong> authorized scope; recon; scanning; AI-assisted triage; human verification.</p> : null}
+            {on('summary') ? <p><strong>Summary:</strong> Posture score {score} ({band}). Score = 100 − weights of Confirmed findings that are not Fixed.</p> : null}
 
             {on('findings') ? (
               <>
@@ -89,7 +164,7 @@ export function Reports() {
             {on('evidence') ? (
               <>
                 <h4>Evidence</h4>
-                <ul>{findings.map((f) => <li key={f.id}><code>{f.endpoint}</code> — {f.source}</li>)}</ul>
+                <ul>{assessmentFindings.map((f) => <li key={f.id}><code>{f.endpoint}</code> — {f.source}</li>)}</ul>
               </>
             ) : null}
 

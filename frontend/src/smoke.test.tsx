@@ -1,75 +1,93 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { SessionProvider } from './auth/SessionContext';
 import { AppStoreProvider } from './store/AppStore';
+import { repository } from './data/repository';
 import { AppShell } from './app/AppShell';
 import { Overview } from './app/pages/Overview';
+import { Assessments } from './app/pages/Assessments';
+import { AssessmentDetail } from './app/pages/AssessmentDetail';
+import { Scanners } from './app/pages/Scanners';
 import { Findings } from './app/pages/Findings';
 import { Verification } from './app/pages/Verification';
-import { Remediation } from './app/pages/Remediation';
-import { Analytics } from './app/pages/Analytics';
-import { Assessments } from './app/pages/Assessments';
-import { Targets } from './app/pages/Targets';
-import { Recon } from './app/pages/Recon';
-import { Scans } from './app/pages/Scans';
-import { Checklists } from './app/pages/Checklists';
-import { Analysis } from './app/pages/Analysis';
 import { Reports } from './app/pages/Reports';
-import { Activity } from './app/pages/Activity';
-import { Users } from './app/pages/Users';
-import { Tools } from './app/pages/Tools';
 import { Settings } from './app/pages/Settings';
-import { AssessmentDetail } from './app/pages/AssessmentDetail';
+import { NotFound } from './app/pages/NotFound';
 
-function renderPage(ui: React.ReactNode, route = '/app/overview') {
-  return render(
-    <SessionProvider>
-      <AppStoreProvider>
-        <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
-      </AppStoreProvider>
-    </SessionProvider>,
+/** Mirror the /app route tree from App.tsx so smoke tests cover every route. */
+function ShellRoutes() {
+  return (
+    <Routes>
+      <Route path="/app" element={<AppShell />}>
+        <Route index element={<Navigate to="/app/overview" replace />} />
+        <Route path="overview" element={<Overview />} />
+        <Route path="assessments" element={<Assessments />} />
+        <Route path="assessments/:id" element={<AssessmentDetail />} />
+        <Route path="scanners" element={<Scanners />} />
+        <Route path="findings" element={<Findings />} />
+        <Route path="verification" element={<Verification />} />
+        <Route path="reports" element={<Reports />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="analytics" element={<Navigate to="/app/overview" replace />} />
+        <Route path="scans" element={<Navigate to="/app/scanners" replace />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
   );
 }
 
-const PAGES: [string, React.ReactNode][] = [
-  ['Overview', <Overview key="o" />],
-  ['Analytics', <Analytics key="a" />],
-  ['Assessments', <Assessments key="as" />],
-  ['Targets', <Targets key="t" />],
-  ['Recon', <Recon key="r" />],
-  ['Scans', <Scans key="s" />],
-  ['Checklists', <Checklists key="c" />],
-  ['Findings', <Findings key="f" />],
-  ['Analysis', <Analysis key="ai" />],
-  ['Verification', <Verification key="v" />],
-  ['Remediation', <Remediation key="rem" />],
-  ['Reports', <Reports key="rep" />],
-  ['Activity', <Activity key="act" />],
-  ['Users', <Users key="u" />],
-  ['Tools', <Tools key="to" />],
-  ['Settings', <Settings key="set" />],
-];
+async function renderRoute(route: string) {
+  const utils = render(
+    <SessionProvider>
+      <AppStoreProvider>
+        <MemoryRouter initialEntries={[route]}>
+          <ShellRoutes />
+        </MemoryRouter>
+      </AppStoreProvider>
+    </SessionProvider>,
+  );
+  await waitFor(() => expect(screen.queryByText(/Loading/)).toBeNull());
+  return utils;
+}
 
-describe('smoke', () => {
-  it('AppShell shell renders', () => {
-    const { container } = renderPage(
-      <AppShell />,
-      '/app/overview',
-    );
-    expect(container.textContent).toBeTruthy();
+describe('smoke: every route renders', () => {
+  beforeEach(async () => {
+    cleanup();
+    await repository.clear();
   });
 
-  for (const [name, ui] of PAGES) {
-    it(`${name} renders without throwing`, () => {
-      const { container } = renderPage(ui);
+  const cases: [string, string][] = [
+    ['/app/overview', 'Overview'],
+    ['/app/assessments', 'Assessments'],
+    ['/app/scanners', 'Scanners'],
+    ['/app/findings', 'Findings'],
+    ['/app/verification', 'Verification'],
+    ['/app/reports', 'Reports'],
+    ['/app/settings', 'Settings'],
+  ];
+
+  for (const [route, heading] of cases) {
+    it(`${route} renders`, async () => {
+      const { container } = await renderRoute(route);
       expect(container.textContent).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 1, name: heading })).toBeTruthy();
     });
   }
 
-  it('AssessmentDetail renders for A-001', () => {
-    const { container } = renderPage(<AssessmentDetail />, '/app/assessments/A-001');
-    expect(container.textContent).toContain('Assessment');
+  it('/app/assessments/:id renders (not found without data)', async () => {
+    const { container } = await renderRoute('/app/assessments/A-001');
+    expect(container.textContent).toContain('not found');
+  });
+
+  it('/app/* renders a real 404 inside the shell', async () => {
+    const { container } = await renderRoute('/app/does-not-exist');
+    expect(container.textContent).toContain('Page not found');
+  });
+
+  it('old routes redirect', async () => {
+    await renderRoute('/app/scans');
+    expect(screen.getByRole('heading', { level: 1, name: 'Scanners' })).toBeTruthy();
   });
 });

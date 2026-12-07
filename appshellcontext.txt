@@ -1,0 +1,357 @@
+GAUGE — APP SHELL & INSIDE-OF-THE-SYSTEM CONTEXT
+=================================================
+
+Produced as a standalone text context for other agents. Separate file; README.md is NOT modified.
+
+SCOPE NOTE
+----------
+The public landing page (`/`, frontend/src/pages/Landing.tsx) and sign-in (`/login`, frontend/src/pages/Login.tsx) are intentionally NOT described. Everything below covers the inside of the system: the application under `/app/*`, its app shell (navbar/sidebar + top bar + content), every navigation target, what each element is, what it does today, what is static vs. simulated vs. live, and what it is expected to be/become. Written so another agent can implement, extend, or wire a backend without re-reading the whole repo.
+
+PROJECT
+-------
+RM Woodworks: GAUGE — "AI-assisted security assessment platform for the RM Woodworks ERP inventory application." Monorepo. Frontend: React 19 + Vite + TypeScript SPA, react-router-dom v7, lucide-react, plain CSS with CSS variables; no UI kit; no state library; package `rm-woodworks-gauge-frontend` (`frontend/`). Backend: Laravel PHP 8.4 skeleton (`backend/`) — currently only `.gitkeep` folders, zero code, zero routes, no artisan app, no DB. Frontend tagline: Measure. Analyze. Verify. Verified: `npm run build` passes (tsc + vite); `npm test` passes (41 tests, 3 files).
+
+=================================================
+1. BIG PICTURE: WHAT "THE INSIDE OF THE SYSTEM" IS
+=================================================
+WHAT IT IS
+After entering, the user lands in a full app shell at `/app/*`. Per docs/GAUGE App Instructions.md ("GAUGE: In-App System Instructions"), titled "Build the authenticated GAUGE application" (extends docs/GAUGE Frontend Instructions.md; overrides its section 12 out-of-scope, section 6 workspace row, section 7.3; `/workspace` -> `/app/findings`; sign-in / "View sample workspace" -> `/app/overview`; frontend only, mock data labeled "sample data", no real scanning, AI calls, or authentication). The shell renders a LEFT SIDEBAR, a SLIM TOP BAR, and a SCROLLING CONTENT AREA, with a SINGLE CENTRAL IN-MEMORY STORE shared by every page. There are 16 primary navigation pages + 1 parameterized detail page (`/app/assessments/:id`) under `/app`, all client-rendered, plus redirects.
+
+WHAT IT DOES (TODAY)
+A clickable, fully interactive STATIC PROTOTYPE / DEMO. All pages render real React UI. User actions (confirm/reject findings, remediation edits, checklist updates, role switching, filtering, search, dialogs, toasts, layout toggles) mutate in-memory React state. Nothing hits a network; nothing persists to a server; nothing survives a full reload except a few browser-storage preferences and the mock session flag. Everything is seeded from ONE mock-data file (`frontend/src/data/sample.ts`); everything mock is labeled "sample data" in the UI; all AI content is labeled "not verified"; tools say "Not connected (prototype)" / "no real scanning" / "simulated" / "Demo mode · sample data only" / "Not a real audit trail" / "no authentication".
+
+WHAT IS CURRENTLY LIVE vs STATIC vs SIMULATED (LEGEND)
+- LIVE (client-side): reactive in-memory state in `AppStore`; a change on any page immediately updates counters, sidebar badge, posture gauge/score, and reports everywhere; lost on reload. NOT connected to any backend.
+- STATIC (seed): constants imported from `src/data/sample.ts` (or hardcoded in-page); never change; some pages copy the seed into page-local React state, so edits are ephemeral and page-local (not shared with the store).
+- SIMULATED: fake async / fake effects: `setTimeout`, "simulated" labels, placeholder raw output, simulated invitations, simulated password change, `window.print()` for PDF. No real work happens.
+- PERSISTED (browser only): localStorage keys `gauge.sidebar.collapsed`, `gauge.sidebar.compact`, `gauge.table.density`; sessionStorage key `gauge.mock-session`. Nothing else.
+- DEAD/UNUSED: `auth/RequireSession.tsx` (guard; `/app/*` has NO route guard in App.tsx; comment says "no authentication yet"); `pages/Workspace.tsx` + `styles/workspace.css` (old section 7.3 three-column workspace; `/workspace` now redirects; not mounted); `EmptyState.LoadingState` / `EmptyState.ErrorState` (exported, never used); `DataTable.Column.sortValue` (declared, never used); `frontend/src/api` from the README layout does not exist.
+
+EXPECTATION (DESIGN INTENT)
+Per instructions + README, the inside is meant to become a real API-FIRST app: React talks to Laravel only via `/api/v1/*`; no AI/tool credentials in the frontend; server-side validation, role/scope enforcement, queued jobs; mock store replaced by server data with loading/empty/error states; real auth replaces the mock session; HUMAN DECISION IS FINAL; AI NEVER SETS `confirmed`; AI output stored separately from scanner evidence and human verification; raw scanner output preserved; scans scope-enforced server-side. Shared rules: one central store — a change on any page updates counters, badge, gauge and reports; score = 100 − weights of Confirmed findings that are not Fixed; every page needs loading, empty and error states; toast after actions; confirmation dialog before destructive or scan actions; wide tables scroll inside their own container; reusable components Sidebar/TopBar/DataTable/FilterBar/SeverityBadge/StatusBadge/EmptyState/ConfirmDialog/EvidenceViewer/Toast; responsive (no horizontal page scroll at 360/768/1440); keyboard accessible; 44px touch targets; >=4.5:1 contrast; 2px accent focus; announce score changes with aria-live="polite"; disable needle transition under prefers-reduced-motion; print stylesheet; build + tests pass; no console errors. See sections 9, 10, 11.
+
+=================================================
+2. APP-SHELL ARCHITECTURE (FILES, PROVIDERS, ROUTING)
+=================================================
+FILE MAP (frontend/src/...)
+- main.tsx: React root; StrictMode; global CSS (styles/global.css, header.css, gauge.css, landing.css, login.css, workspace.css, app.css); app.css holds in-app shell styles; tokens in styles/tokens.css.
+- App.tsx: provider tree + router.
+- app/AppShell.tsx: SHELL LAYOUT (`/app` route element).
+- app/Sidebar.tsx: THE NAVBAR (`NAV_GROUPS`, `COMPACT_ITEMS`, `NavItem`, `NavGroup`); exports `setCompactPreference`.
+- app/TopBar.tsx: slim top bar.
+- app/routeMeta.ts: per-route title/description/breadcrumb; `PAGE_DESCRIPTIONS`; `APP_ROUTES`; builds `FLAT` from `NAV_GROUPS`.
+- app/pages/*.tsx: 17 page components (16 nav + AssessmentDetail).
+- app/components/: PageHeader; DataTable; FilterBar (+SearchInput, SelectFilter); EmptyState (+LoadingState, ErrorState); ConfirmDialog; EvidenceViewer; Toast (ToastRegion); badges (SeverityBadge, StatusBadge, Badge).
+- components/Logo.tsx (LogoMark, Logo); components/PostureGauge.tsx.
+- store/AppStore.tsx: AppStoreProvider, useAppStore, AppStoreValue, Toast.
+- data/sample.ts: ALL MOCK DATA + DOMAIN TYPES.
+- lib/scoring.ts: scoring; SEVERITY_WEIGHTS, computeScore, scoreBand, scoreTone, TONE_COLORS, ScoreBand, ScoreTone, MAX_SCORE=100, STARTING_SCORE=100, DEDUCTING_STATUS='Confirmed', FIXED_REMEDIATION='Fixed'; tests lib/scoring.test.ts.
+- auth/SessionContext.tsx (SessionProvider, useSession, signIn, signOut, signedIn) + auth/RequireSession.tsx (SESSION_KEY, readSessionFlag, unused RequireSession); SESSION_KEY='gauge.mock-session'. No real authentication; passwords never stored. SessionProvider is separate from AppStore and does NOT gate `/app`.
+- README-listed app/routes, hooks, types, features, components/layout, components/ui, src/api do NOT exist.
+- Docs: docs/GAUGE App Instructions.md; docs/GAUGE Frontend Instructions.md; docs/mvp.md; docs/project_details.md; docs/techstack.md; README.md (partly stale, see section 11).
+
+PROVIDER TREE
+  SessionProvider (mock sessionStorage flag)
+    -> AppStoreProvider (one central store)
+      -> BrowserRouter (react-router-dom v7)
+        -> Routes
+             LandingLayout  -> "/"            (no shared header; own navbar+footer)   [not in scope]
+             PublicLayout   -> shared <Header/> + <Outlet/> -> "/login"                [not in scope]
+             /app  element=<AppShell>
+                  <Sidebar .../>
+                  <div className="app-main">
+                     <TopBar onToggleSidebar onToggleMobile/>
+                     <main className="app-content" id="main"><Outlet/></main>
+                  </div>
+                  <ToastRegion/>
+
+ROUTING TABLE (EXACT, App.tsx)
+Public (excluded per request): `/` Landing (LandingLayout); `/login` Login (PublicLayout + shared components/Header); `/workspace` -> `<Navigate to="/app/findings" replace/>` ("Frontend Instructions section 7.3 replaced (app instructions section 0)").
+
+In-app: `<Route path="/app" element={<AppShell/>}>`, comment "no authentication yet"; RequireSession NOT applied; `/app/*` renders for anyone.
+  /app (index)                 -> <Navigate to="/app/overview" replace/>
+  /app/overview                Overview           COMMAND  Overview        COMMAND / Overview          Overview
+  /app/analytics               Analytics          COMMAND  Analytics       COMMAND / Analytics         Analytics
+  /app/assessments             Assessments        SCOPE    Assessments     SCOPE / Assessments         Assessments
+  /app/assessments/:id         AssessmentDetail   (not in nav)             SCOPE / Assessments / {id}  Assessment {id} / Assessment not found
+  /app/targets                 Targets            SCOPE    Targets & Scope SCOPE / Targets & Scope     Targets & Scope
+  /app/recon                   Recon              01 MEASURE Reconnaissance 01 MEASURE / Reconnaissance Reconnaissance
+  /app/scans                   Scans              01 MEASURE Scans         01 MEASURE / Scans          Scans
+  /app/checklists              Checklists         01 MEASURE Checklists    01 MEASURE / Checklists     Checklists
+  /app/findings                Findings           02 ANALYZE Findings      02 ANALYZE / Findings       Findings
+  /app/analysis                Analysis           02 ANALYZE AI Analysis   02 ANALYZE / AI Analysis    AI Analysis
+  /app/verification            Verification       03 VERIFY Verification   03 VERIFY / Verification    Verification
+  /app/remediation             Remediation        03 VERIFY Remediation    03 VERIFY / Remediation     Remediation
+  /app/reports                 Reports            03 VERIFY Reports        03 VERIFY / Reports         Reports
+  /app/activity                Activity           ADMIN    Activity Log    ADMIN / Activity Log        Activity Log
+  /app/users                   Users              ADMIN    Users           ADMIN / Users               Users
+  /app/tools                   Tools              ADMIN    Testing Tools   ADMIN / Testing Tools       Testing Tools
+  /app/settings                Settings           ADMIN    Settings        ADMIN / Settings            Settings
+
+routeMeta() (app/routeMeta.ts): flattens NAV_GROUPS; `groupLabel = num ? `${num} ${group}` : group`; `PAGE_DESCRIPTIONS`; assessment-detail regex `/^\/app\/assessments\/([^/]+)/` -> title `Assessment ${decodeURIComponent(id)}`, description `Summary, scope, recon, scans, findings and reports.`, breadcrumb `SCOPE / Assessments / {id}`; fallback `{title:'GAUGE', description:'', breadcrumb:'GAUGE'}`. TopBar uses ONLY meta.breadcrumb; page titles hardcoded separately; routeMeta title/description not rendered. `APP_ROUTES = FLAT.map(i=>i.to)`. NO catch-all 404 route; unknown `/app/*` renders inside shell with empty outlet + `GAUGE` breadcrumb; unknown assessment id handled in-page.
+
+PAGE_DESCRIPTIONS (exact)
+  /app/overview       Posture, counters, severity distribution and recent activity.
+  /app/analytics      Score history, findings breakdown and a table view of each chart.
+  /app/assessments    All assessments and their status.
+  /app/targets        Authorized targets and scope.
+  /app/recon          Hosts, DNS, ports & services and endpoints discovered in scope.
+  /app/scans          Scan history with simulated progress.
+  /app/checklists     Manual test checklists. Checklists do not change the score.
+  /app/findings       All findings with filters, search, sort and detail.
+  /app/analysis       AI analyses linked to findings and scans. Always not verified.
+  /app/verification   Review pending findings one at a time. Only a human verdict changes status.
+  /app/remediation    Track remediation on confirmed findings.
+  /app/reports        Generate, preview and print reports.
+  /app/activity       Actions taken in this prototype session. Not a real audit trail.
+  /app/users          Users, roles and simulated invitations.
+  /app/tools          Prototype tool connections. Nothing is live.
+  /app/settings       Profile, preferences and reset sample data.
+(PageHeader descriptions inside pages differ; e.g. Findings renders "All findings with filters, search, sort and detail. sample data".)
+
+APPSHELL BEHAVIOR (app/AppShell.tsx)
+- `app-shell-inner` grid `grid-template-columns: 256px minmax(0,1fr)` -> `64px minmax(0,1fr)` when `sidebar-collapsed`; `min-height:100vh`; transition; `.sidebar` sticky `height:100vh`, `--surface`, right `--border`; only `.sidebar-nav` scrolls; top/bottom fixed; `.app-main`; `app-content` `id="main"`; `ToastRegion`.
+- State: `collapsed` (persist `gauge.sidebar.collapsed`; `toggleCollapsed`); `compact` (persist `gauge.sidebar.compact`; `toggleCompact`; synced via window event `gauge-compact-change` + `storage`; `setCompactPreference(value)` writes key + dispatches event); `mobileOpen` (not persisted; `closeMobile`); `readBool`/`writeBool` swallow storage errors. Keys COLLAPSED_KEY / COMPACT_KEY / COMPACT_EVENT='gauge-compact-change'.
+- Mobile (<=900px): single column; fixed drawer width 256 `translateX(-100%)` -> `translateX(0)`, `.is-open`, `.sidebar-scrim`, `.mobile-only`, collapsed ignored; close on Escape + after navigation + scrim click; `.topbar-search` -> 44px icon (input hidden).
+- Print (@media print): hide `.sidebar`, `.topbar`, `.toast-region`, `.page-header-action`, `.verdict-actions`; single column; padding 0.
+
+=================================================
+3. THE NAVBAR (SIDEBAR) — FULL DETAIL
+=================================================
+app/Sidebar.tsx. `<aside className="sidebar ..." aria-label="Primary navigation">`; `nav aria-label="Sections"`. lucide-react icons 18px `aria-hidden`. ICON DISCREPANCY: spec says Findings `shield-alert`, code uses `shield-x`; others match.
+
+(a) .sidebar-top
+  1. .sidebar-brand: `LogoMark` (exact 30x30 SVG, instructions section 3; arc + violet needle + violet hub; not a link inside sidebar) + wordmark "GAUGE" (`logo-word`, 18px/600/0.22em; hidden when collapsed).
+  2. .assessment-selector (CURRENT ASSESSMENT SELECTOR; hidden when collapsed): card (`--bg`, `--border`, radius) with:
+     - name `SAMPLE_ORG_NAME` = "RM Woodworks" (`.assessment-selector-name`);
+     - subtitle `SAMPLE_ASSESSMENT_NAME` = "Assessment #001" · sample data (`.assessment-selector-sub`, mono);
+     - THIN LINEAR POSTURE BAR `.posture-bar` `role="img" aria-label="Posture {score} out of 100, {band}"`, `.posture-bar-fill` width `${score}%` — NO second dial;
+     - score line `.assessment-selector-score` mono `{score} / 100 · {band}`.
+     WHAT IT IS/DOES: read-only summary bound to `useAppStore().score` + `.band`; updates live whenever findings change. CURRENTLY: static sample org/assessment names (hardcoded; not tied to current `/app/assessments/:id`; no dropdown/selector UI despite name; not a link); score/band LIVE from store. EXPECTATION: real org + currently selected assessment with scope; switching assessment re-scopes every page; posture bar reflects that assessment's score.
+
+(b) .sidebar-nav (nav): ordered GROUPS; `.nav-group-label` (11px mono uppercase `--text-3`; optional `.nav-group-num` accent number; hidden when collapsed) + `.nav-list`. EXACT NAV_GROUPS (16 items):
+
+  #  GROUP(label,num)   ITEM                ROUTE                LUCIDE ICON  (SPEC ICON)
+  1  COMMAND            Overview            /app/overview        Gauge        gauge
+  2  COMMAND            Analytics           /app/analytics       ChartColumn  chart-column
+  3  SCOPE              Assessments         /app/assessments     FolderKanban folder-kanban
+  4  SCOPE              Targets & Scope     /app/targets         Crosshair    crosshair
+  5  01 MEASURE         Reconnaissance      /app/recon           Radar        radar
+  6  01 MEASURE         Scans               /app/scans           ScanLine     scan-line
+  7  01 MEASURE         Checklists          /app/checklists      ListChecks   list-checks
+  8  02 ANALYZE         Findings            /app/findings        ShieldX      shield-alert (spec) / shield-x (code)
+  9  02 ANALYZE         AI Analysis         /app/analysis        Sparkles     sparkles
+  10 03 VERIFY          Verification        /app/verification    BadgeCheck   badge-check
+  11 03 VERIFY          Remediation         /app/remediation     Wrench       wrench
+  12 03 VERIFY          Reports             /app/reports         FileText     file-text
+  13 ADMIN              Activity Log        /app/activity        Activity     activity
+  14 ADMIN              Users               /app/users           Users        users
+  15 ADMIN              Testing Tools       /app/tools           Plug         plug
+  16 ADMIN              Settings            /app/settings        Settings     settings
+
+  COMMAND/SCOPE/ADMIN have no `num`; MEASURE/ANALYZE/VERIFY have num 01/02/03 (accent). Numbering mirrors lifecycle MEASURE -> ANALYZE -> VERIFY. 16 nav items total. Spec says "All 16 routes work"; code has 16 nav + `/app/assessments/:id` + index redirect + `/workspace` + `/` + `/login`.
+  ITEM RENDERING: `NavLink` (`to`, `className={isActive=>...is-active}`, `onClick=onCloseMobile`, `title={collapsed?label:undefined}`, `aria-label`); icon + label (label hidden when collapsed; tooltip title when collapsed); active style per spec `--surface-active` bg, 3px accent left marker, accent icon, 4px radius, NOT a pill. Active matching = React Router NavLink default `isActive` (`end` not set; nested `/app/assessments` stays active on detail).
+  PENDING BADGE: on Verification only, if `pendingCount > 0`, `.nav-badge` `aria-label="{n} pending"` shows `pendingCount` (= findings with status==='Pending'; LIVE; disappears at 0). Only nav badge. Assessment selector + badge + score all react to store changes instantly.
+
+(c) .sidebar-bottom
+  - .user-chip (hidden when collapsed): `.user-name` `userName` (store; `CURRENT_USER.name`='R. Young'; NO setter; Settings name edit not applied) + `.user-role` mono `role` (`Admin|Assessor|Viewer`; `CURRENT_USER.role`='Admin'; LIVE `setRole`).
+  - "Compact menu" toggle (`button.nav-item.nav-toggle`, `ListChecks`, `aria-pressed={compact}`, `title="Compact menu"`, label hidden when collapsed): switches `groups` to a single `{label:'COMPACT', items:COMPACT_ITEMS}` group.
+  - "Collapse" toggle (`button.nav-item.nav-toggle`, `Gauge`, `aria-pressed={collapsed}`, `title="Collapse"`): `onToggleCollapsed`.
+  - "Sign out" (`button.nav-item.nav-toggle`, `LogOut`, `title="Sign out"`): `onCloseMobile(); navigate('/', {replace:true}); signOut();` — clears `gauge.mock-session`, `signedIn=false`, goes to landing `/`. No real auth/session revocation.
+  - `.demo-mode` mono (hidden when collapsed): "Demo mode · sample data only".
+
+COMPACT_ITEMS (exactly six, order): Overview `/app/overview` (Gauge); Assessments `/app/assessments` (FolderKanban); Findings `/app/findings` (ShieldX); Verification `/app/verification` (BadgeCheck); Reports `/app/reports` (FileText); Settings `/app/settings` (Settings). Group label "COMPACT". Compact + collapsed are independent; both persisted; synced.
+
+WHAT THE NAVBAR IS / DOES / IS NOW / EXPECTED
+- WHAT IT IS: primary navigation + shell chrome; fixed app-shell rail; current-context header (org + assessment + posture); current-user + role display; layout controls; sign-out; demo affordances.
+- WHAT IT DOES: routes between 16 in-app pages (+detail); active-state tracking; pending-verification badge; posture mini-bar; live score/band; compact/collapsed/mobile-drawer layouts with persistence + cross-tab sync; role display; sign out.
+- WHAT IT CURRENTLY IS: fully working client-side; no network; static sample names (RM Woodworks / Assessment #001); sample data only; role is DEMO (anyone can switch any role; actions hidden/disabled accordingly; nothing server-enforced); no real assessment switching; no real notifications in sidebar; no auth. Rendered always inside `/app/*`.
+- EXPECTATION: real authenticated app shell; current org + assessment selector scoping all pages; live pending badge from server; role from session; real sign-out; layout prefs persisted; docs' visual spec (256px/64px, drawer <900px, scroll only nav list, active style); wired to real data once backend exists. Nothing in the nav list itself is "live" scanning/AI.
+
+=================================================
+4. TOP BAR (app/TopBar.tsx)
+=================================================
+`<header className="topbar">`; `.topbar-left` + `.topbar-right`. Reads `useAppStore()` (findings, pendingCount, userName, role, setRole) + `useSession().signOut` + `useLocation`/`useNavigate`. `routeMeta(location.pathname)`.
+
+LEFT
+  - `.mobile-only` Menu button (`Menu`, `aria-label="Open navigation"`, `onToggleMobile`) — mobile drawer.
+  - Sidebar toggle (`PanelLeft`, `aria-label="Toggle sidebar"`, `onToggleSidebar` = `toggleCollapsed`) — collapse/expand 256<->64px; on mobile available.
+  - Breadcrumb `.breadcrumb` mono `aria-label="Breadcrumb"` text=`meta.breadcrumb` (see section 2.3; `COMMAND / Overview`, `01 MEASURE / Scans`, `SCOPE / Assessments / {id}`, fallback `GAUGE`). Static-derived; no clickable segments.
+
+RIGHT
+  - SEARCH `.topbar-search` (`Search` icon; `<input type="search" aria-label="Search assessments, findings, targets" placeholder="Search assessments, findings, targets">`). CLIENT-SIDE only; `query` local; `useMemo` results `.slice(0,8)`, order: Assessment (`assessments`, name match -> `/app/assessments/{id}`), Finding (`findings`, title or id match case-insensitive -> `/app/findings`; kind='Finding', label `{id} {title}`), Target (`targets`, name or domain match -> `/app/targets`; kind='Target'). Results `<ul role="listbox">`; click `go(to)` clears query + navigate. No keyboard nav/Escape; no recent; no server search. Findings come from STORE (reflects verdict edits); `assessments` and `targets` are STATIC SEEDS — items created on `/app/assessments` or `/app/targets` (page-local state) are NOT searchable; targets registered on Targets page not searchable; assessment detail not separately indexed. On mobile search collapses to icon. WHAT IT IS/DOES/NOW/EXPECTED: quick jump to existing records; currently in-memory filtering of sample data; expected server-side search across assessments/findings/targets.
+  - NOTIFICATIONS `.menu-wrap` (`Bell`, `aria-label="Notifications"`, `aria-expanded`, `.notif-dot` when `pendingCount>0`). Dropdown `role="menu"`, title "Notifications": if `pendingCount>0`, one `role="menuitem"` "N finding(s) pending verification" -> close + `navigate('/app/verification')`; else `.dropdown-empty` "No pending verification." CURRENTLY not a real notification system; derived solely from pending findings; no activity notifications; no mark-read. EXPECTED real notifications (scan complete, new findings, verification requests, AI ready) from backend.
+  - USER MENU `.menu-wrap` (`.user-menu-btn`, `CircleUser`, `userName`, `role`, `aria-expanded`). Dropdown `role="menu"`, title "User menu":
+      * DEMO ROLE SWITCHER: `<label htmlFor="role-switch">Demo role</label>` `<select id="role-switch">` Admin/Assessor/Viewer (`ROLES`), `setRole`. CURRENTLY simulated; anyone can switch; controls which actions hidden/disabled; no effect on session/user list; app-wide via store. EXPECTED real user profile + server-enforced role; switcher only a demo.
+      * SIGN OUT (`LogOut`, `role="menuitem"`): `navigate('/', replace)` + `signOut()`. Same as sidebar sign-out. No real auth.
+  Menus toggle; no outside-click/Escape for topbar dropdowns (only presence toggles); sidebar has Escape; dialogs have Escape. `menuOpen`/`notifOpen` local. (Users page notes the switcher lives here.)
+
+=================================================
+5. PAGE TEMPLATE + SHARED COMPONENTS (app/components/*, PostureGauge, Logo)
+=================================================
+- PageHeader: title (h1 `.page-title`), optional one-line description (`.page-description`), optional `action` (`.page-header-action`, e.g. primary button; hidden in print). Spec section 1.3.
+- DataTable (generic): `Column<T>{key,header,render,sortValue?}`, rows, rowKey, empty, onRowClick (`.row-clickable`); `.table-scroll` WIDE TABLES SCROLL INSIDE OWN CONTAINER; `sortValue` unused; sorting per-page; empty -> empty node; no pagination; no built-in loading.
+- FilterBar + SearchInput (`type=search`, sr-only label) + SelectFilter<T> (`label: all`, sr-only label).
+- EmptyState `role="status"` title/message/action; LoadingState `role=status aria-live=polite` (unused); ErrorState `role=alert` (unused). SPEC wants loading+empty+error; in practice only empty used; no async; no error boundary.
+- ConfirmDialog `role="dialog" aria-modal="true" aria-labelledby="dialog-title"`, scrim click cancels, ESCAPE CANCELS, FOCUS MOVED TO CANCEL, `confirmDisabled`, `danger`, optional children, Cancel/Confirm (`btn-primary`/`btn-danger`); CONFIRMATION BEFORE DESTRUCTIVE OR SCAN ACTIONS. Used: New assessment, Register target, New scan, Invite user, Edit user, Mark Fixed, Reset sample data.
+- EvidenceViewer `.evidence` + `.block-label mono` "Evidence · {source}" + `<pre className="evidence-block">` MONO, PRESERVES LINE BREAKS; raw scanner evidence.
+- SeverityBadge / StatusBadge / Badge `.chip` + class; ALWAYS SHOW SEVERITY/STATUS WORD, NEVER COLOR ALONE; severity `sev-critical/high/medium/low/informational`; status `status-pending/confirmed/rejected`; `status-rejected` reused for non-status (e.g. Failed, Not connected); `ai-chip` "AI · not verified".
+- ToastRegion `.toast-region aria-live="polite"`, `role="status"`, kinds `toast-info/success/error`, dismiss ×; AUTO-DISMISS 4000ms; `dismissToast`. TOAST AFTER ACTIONS.
+- PostureGauge `<PostureGauge score={n} tone? className?>`: exact SVG viewBox `0 0 400 230`, `role="img" aria-label="Security posture {score} out of 100"`, clamped 0-100; ticks; track `--track`; value arc `stroke-dasharray={score*5.0265} 600`; tone `--good` (>=90) / `--accent` (>=70) / `--danger` (<70); needle rotate `-90 + score*1.8`, transition `.7s cubic-bezier(.3,1.4,.5,1)`, DISABLED under prefers-reduced-motion; hub; THE ONLY DIAL. Overview + old Workspace use it; sidebar uses a bar. (Frontend Instructions section 4.)
+- LogoMark exact SVG section 3; `Logo` link `/`. Sidebar uses `LogoMark`; shared header on public routes uses `Logo`. In-app logo NOT a home link in sidebar.
+
+TYPOGRAPHY / TOKENS (styles/tokens.css; dark precision instrument; APP USES SPACE GROTESK + JETBRAINS MONO; README Fraunces/Inter mention stale; instructions section 2 say Space Grotesk + JetBrains Mono)
+  --bg #09080d; --alt-section #100e17; --surface #171421; --surface-active #211c31; --line/--border #2c273d; --border-strong/--input-border #433b5c; --track #2c273d; --text #f4f2fa; --text-2 #ada8c0; --text-3 #948ea8; --accent #a78bfa; --on-accent #140b2e; --medium #fde047; --good #3dd6a5; --danger/--high #ff7a7a; --low #ada8c0; --ai #c4b5fd; --ai-border #7c6bc4; --sev-critical/high/medium/low/informational; --font-ui 'Space Grotesk'...; --font-mono 'JetBrains Mono'...; --radius 4; --radius-panel 6; --max-width 1280; --header-height 64. Plain CSS; no glows/gradient washes/emoji; 2px accent focus; `sr-only`; `mono`; @media prefers-reduced-motion; @media print. Page headings 22-28; body 14-17; metadata 12-13. (README lists a reduced subset.)
+
+ROLE GATING (UI): `canMutate = role!=='Viewer'`; `canMarkFixed = role==='Assessor'||role==='Admin'`; `isAdmin = role==='Admin'`. Disabled inputs/buttons + "Viewer role cannot change data." + hidden actions. STORE ALSO RE-CHECKS role on mutations. NOTHING enforced server-side.
+
+=================================================
+6. CENTRAL STORE (store/AppStore.tsx) — DATA + ACTIONS + SCORING
+=================================================
+One AppStoreProvider above router; `useAppStore()`. "One central store (GAUGE App Instructions section 3): a change on any page updates counters, badge, gauge and reports. Mock only — nothing persists; no backend."
+
+STATE: findings: Finding[]; checklists: Checklist[]; activity: ActivityEntry[]; role: Role; userName (`CURRENT_USER.name`); toasts: Toast[].
+DERIVED: score; band; pendingCount; canMutate; canMarkFixed. `score=useMemo(computeScore(findings))`; `pendingCount=findings.filter(status==='Pending').length`. `userName` read-only; NO setter. `setRole(role)`.
+ACTIONS (mutations blocked for Viewer with error toast 'Viewer role cannot change data.'; reject `false` on failure):
+  - setVerdict(id, 'Pending'|'Confirmed'|'Rejected', note?): blocks Viewer; REJECTED REQUIRES NON-EMPTY note else 'Rejecting requires a note.'; sets status; stores trimmed `verdictNote` on Rejected; ON CONFIRMED AUTO-CREATES remediation `{owner:CURRENT_USER.name, dueDate:'', status:'Open'}` if none; on other statuses remediation untouched; logs Confirmed / Rejected / Reset to pending; toast `{id}: {status}`.
+  - addNote(id, note): blocks Viewer; non-empty; sets `verdictNote`; logs 'Note added'; toast 'Note added.'
+  - resetToPending(id): `setVerdict(id,'Pending')`.
+  - setRemediation(id, patch: Partial<Remediation>): blocks Viewer; merges `{owner,dueDate,status,retestNote,...patch}` defaults; NO retest-note requirement; CAN SET status:'Fixed' directly; no log/toast.
+  - markFixed(id, retestNote): requires `canMarkFixed` (Assessor/Admin) else 'Only an Assessor can mark Fixed.'; NON-EMPTY retestNote else 'A retest note is required to mark Fixed.'; sets `status:'Fixed'`, `retestNote`, keeps owner/dueDate; logs 'Marked Fixed'; toast `{id}: Fixed`.
+  - setChecklistItem(checklistId, itemId, status, note?): blocks Viewer; sets status (+note if provided, `note ?? i.note`). CHECKLISTS DO NOT AFFECT SCORE. no log/toast.
+  - resetSampleData(): resets findings/checklists/activity to seeds; toast 'Sample data reset.'; does NOT reset page-local lists (Assessments/Targets/Scans/Users), role, or browser-storage prefs.
+  - toast(message, kind='info'); dismissToast(id).
+SEEDING: cloneFindings()/cloneChecklists() deep-copy; activitySeed copy; module `activityCounter` starts at `activitySeed.length`, `toastCounter`. IDs `E-{n}`; time `YYYY-MM-DD HH:mm` local; user=CURRENT_USER.name. Toast `Toast{id,message,kind:'info'|'success'|'error'}`.
+ACTIVITY log(): prepends `{id,time,user,action,object}`. ONLY logged: Confirmed, Rejected, Reset to pending, Note added, Marked Fixed. NOT logged: scans (seed has E-2 'Started scan'/E-3 'Scan completed' but code doesn't add), checklist edits, remediation field edits, assessments/targets/users created/edited, resets, role changes. Spec: NOT A REAL AUDIT TRAIL; "Actions taken in this prototype session."
+
+DOMAIN TYPES + SEEDS (data/sample.ts; "Frontend prototype only — no real scanning, authentication or AI calls... labeled 'sample data'")
+  Severity: Critical|High|Medium|Low|Informational. Status: Pending|Confirmed|Rejected. RemediationStatus: Open|In progress|Ready for retest|Fixed. Remediation{owner,dueDate,status,retestNote?}.
+  Finding{id,severity,status,title,endpoint,source,date,evidence,ai,fix,impact?,verdictNote?,remediation?}; `ai` AI text ALWAYS UNVERIFIED; never changes status/score; source `OWASP ZAP|Nmap|Assessor test|...`. verdictNote set on Rejected (and note).
+  Assessment{id,name,target,status:Draft|Queued|Running|Completed|Failed,findings,created,updated,assessor,dates?}.
+  Target{id,name,url,domain,authorizedIps[],ports,includedEndpoints[],exclusions[],authorizationReference,validFrom,validUntil}.
+  Scan{id,assessment,target,tool:'OWASP ZAP'|'Nmap',profile,status:pending|running|completed|failed,duration,alerts}. ScanStatus; ScanTool.
+  ReconRow{host,port,service,state,source,collectedAt}. Checklist{id,name,items[]}; ChecklistItem{id,label,status:Not tested|Passed|Failed|Not applicable,note}.
+  Analysis{id,linkedTo,linkedKind:Finding|Scan,interpretation,impact,suggestedPriority,remediation,timestamp}. ActivityEntry{id,time,user,action,object}. AppUser{id,name,email,role,status}; Role: Admin|Assessor|Viewer.
+SEEDS:
+  findings: F-001 High Confirmed "Session cookie lacks Secure flag" POST /login OWASP ZAP `Set-Cookie: session=<redacted>; Path=/; HttpOnly` remediation `{owner:'R. Young',dueDate:'2026-12-15',status:'Open'}`; F-002 Medium Pending "Missing Content-Security-Policy" GET / OWASP ZAP; F-003 Low Pending "Server version disclosed" GET / Nmap; F-004 Medium Pending "No rate limit observed on login" POST /login "Assessor test". (Initial score 85.)
+  SAMPLE_ORG_NAME='RM Woodworks'; SAMPLE_ASSESSMENT_NAME='Assessment #001'; SAMPLE_ASSESSMENT_ID='A-001'; SAMPLE_TARGET_ID='T-001'; SAMPLE_DATA_LABEL='sample data'; CURRENT_USER={name:'R. Young',role:'Admin'}; LIFECYCLE_STEPS=['Scope','Recon','Scanning','AI Analysis','Verification','Report'].
+  assessments: A-001 Assessment #001 RM Woodworks Completed 4 findings 2026-11-28->2026-12-01 R. Young; A-002 Assessment #002 RM Woodworks staging Running; A-003 Assessment #003 example.com Draft (A. Lee).
+  targets: T-001 RM Woodworks https://example.com example.com ['192.0.2.10'] '80, 443' incl /,/login,/api excl /admin,192.0.2.10:3306 ref RM-WOODWORKS-AUTH-001 2026-11-01->2026-12-31; T-002 RM Woodworks staging https://staging.example.com ['192.0.2.20'] '443' incl / excl [] ref RM-WOODWORKS-AUTH-002 2026-12-01->2026-12-31.
+  scans: S-001 A-001 RM Woodworks OWASP ZAP baseline completed 4m12s 3; S-002 A-001 RM Woodworks Nmap 'service scan' completed 1m03s 1; S-003 A-002 staging OWASP ZAP full running '—' 0.
+  reconHosts ['example.com','192.0.2.10']; reconDns [example.com->192.0.2.10 A, www->example CNAME, MX]; reconPorts [443 https open Nmap, 80 http open Nmap, 443 https open Nmap, 22 ssh filtered Nmap]; reconEndpoints [GET /, POST /login, GET /api, GET /robots.txt, GET /favicon.svg].
+  checklists: CL-1 Authentication (password policy, MFA available, session expiry, lockout after failed attempts); CL-2 Session handling (Secure+HttpOnly+SameSite, invalidated on logout, no session fixation); CL-3 Access control (role checks server-side, no horizontal privesc, no IDOR); CL-4 Input validation (server-side validation, output encoding, parameterized queries); CL-5 Configuration (debug disabled in production, security headers present, no default credentials). items 'Not tested' + note ''.
+  analyses: AI-001->F-001 Finding; AI-002->F-002 Finding; AI-003->S-001 Scan. activitySeed E-1..E-3 (Confirmed F-001; Started scan S-001; Scan completed S-001; R. Young 2026-12-01). users U-1 R. Young ryan@example.com Admin Active; U-2 A. Lee alee@example.com Assessor Active; U-3 V. Guest viewer@example.com Viewer Active.
+  ONLY findings + checklists + activity are in the SHARED STORE; assessments, targets, scans, recon*, analyses, users, LIFECYCLE_STEPS, CURRENT_USER are STATIC imports; some pages copy seeds into page-local useState.
+
+SCORING (lib/scoring.ts; Frontend Instructions section 5 + App Instructions section 3; PROTOTYPE PLACEHOLDER WEIGHTS, ONE CONFIG; tested scoring.test.ts + AppStore.test.tsx)
+  score = max(0, 100 - SUM weight for findings where status==='Confirmed' AND remediation?.status!=='Fixed').
+  SEVERITY_WEIGHTS {Critical:25, High:15, Medium:8, Low:3, Informational:0}. MAX_SCORE=100 STARTING_SCORE=100 DEDUCTING_STATUS='Confirmed' FIXED_REMEDIATION='Fixed'.
+  - Only human-Confirmed findings deduct. Pending/Rejected deduct nothing. Confirmed + remediation 'Fixed' NO LONGER deducts (weight returned). Non-Fixed remediation states on Confirmed still deduct. AI NEVER CONFIRMS; only a human verdict changes status; only an assessor marks Fixed (in UI; store checks canMarkFixed; NOTE `setRemediation` can set 'Fixed' bypassing retest-note in current code).
+  scoreBand: 90-100 Strong; 70-89 Needs attention; 0-69 At risk. scoreTone good/accent/danger; TONE_COLORS `var(--good|--accent|--danger)`.
+  Initial sample score 85 (F-001 Confirmed High -15), band Needs attention. Confirming F-002 (Medium 8) -> 77; rejecting it -> 85; confirming F-002 then Mark Fixed -> 85; confirming all four -> 66 At risk. Checklists never affect score. Score shown with aria-live="polite".
+  Displayed consistently: sidebar posture bar `{score}/100 · {band}`; Overview PostureGauge + value + `Posture score · {band}` + note "100 minus weights of Confirmed findings that are not Fixed · sample data"; Analytics current + history; Reports summary + severity weights line; same store everywhere. (Old standalone Workspace also computes it.)
+
+SESSION LAYER (auth/*; separate from AppStore; NOT what powers `/app` gating)
+  SessionProvider `signedIn` + `signIn()`/`signOut()`; SESSION_KEY='gauge.mock-session' sessionStorage; `readSessionFlag()` never throws; REQUIRESESSION EXISTS BUT IS NOT USED; `/app` routes NOT protected; NO REAL AUTHENTICATION; PASSWORDS NEVER STORED; sign-out clears flag + `navigate('/')`. Spec/app-instructions say mock session flag + protected workspace; current in-app instructions say no authentication yet. (Boundary only; sign-in itself not described per request.)
+
+=================================================
+7. PAGE-BY-PAGE CATALOG (16 NAV PAGES + DETAIL)
+=================================================
+Common: every page renders inside `<main class="app-content">`, wrapped `<div className="page">`, starts with `PageHeader`, uses shared components; "sample data" labeling; canMutate/canMarkFixed/isAdmin gating. Assessment #001 / RM Woodworks hardcoded in several places. `today` hardcoded `2026-12-04` in Scans/Assessments. `aria-labelledby`, `role=tablist/tab`, `role=group`, `role=status`, `aria-live`, `aria-pressed`, etc.
+
+COMMAND
+- `/app/overview` OVERVIEW (pages/Overview.tsx; Gauge; default inside /app). What it is: command-center dashboard. PageHeader "Overview", description `RM Woodworks · Assessment #001 · sample data`, action "New assessment" -> LINK to `/app/assessments` (does NOT create). Content: Posture panel PostureGauge + `{score}` aria-live + `Posture score · {band}` + note; Counters Assessments (`assessments.length`=3 STATIC), Total findings, Confirmed, Pending verification; Severity distribution 5 bars normalized to max; Lifecycle strip 6 steps; Recent findings top4 by `date` desc + View all->`/app/findings` + Severity/Status badges; Recent activity top5 + View all->`/app/activity` + "Not a real audit trail · sample data". Reads `findings,activity,score,band,pendingCount`. Writes none. CURRENTLY dynamic from store + static samples; no async; no range filter. EXPECTED (doc): posture gauge only dial; counters; severity; lifecycle; recent findings + activity; real assessment data; updates after every store change.
+- `/app/analytics` ANALYTICS (pages/Analytics.tsx; ChartColumn). What it is: charts + tables. PageHeader "Analytics", "Score history, findings by severity, source and status. Each chart has a table view. sample data". Action: date range `<select>` `Last 7 days|Last 30 days|All time` (default All time). Current score + band + tone. Score history hand-rolled SVG line (polyline + points) = STATIC `SCORE_HISTORY` (2026-11-24:100, 11-26:97, 11-28:85, 11-29:85, 11-30:85, 12-01:85) + `{date:'today', score}` LIVE; `range` label only (`Score history · {range}`); HISTORY NOT FILTERED by range. Findings by severity bar; by status bar; by source bar (from live `finding.source`). Each chart `<details>` Table view `DataTable`. Reads `findings,score,band`. CURRENTLY mock history + live current; range cosmetic. EXPECTED (doc): score history line chart, by severity/source/status, working date-range filter, table view per chart; real history from backend.
+
+SCOPE
+- `/app/assessments` ASSESSMENTS (pages/Assessments.tsx; FolderKanban). What it is: assessment (engagement) list + creation. PageHeader "Assessments", "All assessments. sample data". Action "New assessment" (`canMutate`). Table Name (link->`/app/assessments/{id}`), Target, Status chip (Draft->`status-rejected`; Queued/Running->`status-pending`; Completed->`status-confirmed`; Failed->`sev-critical`), Findings, Created, Updated; row click->detail. Data static `assessments` COPIED INTO PAGE-LOCAL useState; NOT shared with store; NOT persisted. NEW ASSESSMENT `ConfirmDialog`: Name, Target (datalist from `targets`, free text allowed), Dates (placeholder `2026-12-01 → 2026-12-10`), Assessor; validation name+target+assessor required; creates `A-{n}` status Draft findings0 created/updated `2026-12-04`; LOCAL-ONLY; toast 'Assessment created.'; navigate to detail; BUT AssessmentDetail reads static seed, so a just-created assessment shows "Assessment not found"; not in Overview count; not searchable. CURRENTLY static + simulated local creation. EXPECTED (doc): table + statuses + New assessment dialog + detail tabs; real persistence; statuses Queued/Running driven by scans. `canMutate` gating. 
+- `/app/assessments/:id` ASSESSMENT DETAIL (pages/AssessmentDetail.tsx; NOT in nav). What it is: single assessment; 6 tabs `Summary|Scope|Recon|Scans|Findings|Reports` (`role=tablist`,`role=tab`). `useParams().id`; STATIC `assessments.find`; NOT FOUND -> `PageHeader "Assessment not found"` + `EmptyState "No such assessment"` + back to assessments. PageHeader name, `{target} · sample data`, status chip (Completed->confirmed else pending). SUMMARY: assessor, created/updated, findings (for `A-001`: LIVE `findings.length`, else `a.findings`), status. SCOPE: target (match by name or `SAMPLE_TARGET_ID`, else `T-001` fallback): URL, domain, authorized IPs, ports, authorization ref, validity; else `No scope`. RECON: `reconPorts`. SCANS: `scans.filter(assessment===a.name)`; else `No scans`. FINDINGS: `A-001` ONLY lists live findings + badges; else `No findings`. REPORTS: `A-001` ONLY link->`/app/reports`; else `No reports`. routeMeta `SCOPE / Assessments / {id}`, description "Summary, scope, recon, scans, findings and reports.". CURRENTLY static + live only for `A-001`; hardcoded `a.id==='A-001'`. EXPECTED (doc section Assessments): detail tabs; real per-assessment data.
+- `/app/targets` TARGETS & SCOPE (pages/Targets.tsx; Crosshair). What it is: authorized target + scope management. PageHeader "Targets & Scope", "Authorized targets and scope. Placeholder addresses only. sample data". Action "Register target" (`canMutate`). Two-col: table (Target, Domain, Authorized IPs, Valid `from→until`; row click selects) + DETAIL panel selected target: URL, Domain, Authorized IPs, Ports, Included endpoints, Exclusions, Authorization reference, Valid from/until. Data static `targets` PAGE-LOCAL useState; seeded; NOT shared; `selectedId` default `T-001`. REGISTER TARGET `ConfirmDialog`: Name, URL, Domain, Authorized IPs (comma), Ports, Included endpoints (comma), Exclusions (comma), Authorization reference, Valid from/until (`type=date`); validation name+URL+domain+authorized IPs+authorization ref required; `T-{n}`; toast 'Target registered.'; local-only; dialog note "Register an authorized target. Use placeholder addresses only." CURRENTLY static + simulated local. EXPECTED (doc + README "Scope is enforced server-side"): real scope registry; SCAN REQUEST REJECTED UNLESS TARGET+ASSETS INSIDE APPROVED SCOPE; authorization reference + validity; MVP API `GET/POST /api/v1/targets`, `PUT /api/v1/targets/{target}`; placeholder `example.com`,`192.0.2.10`. NOTE: `Scans` uses the STATIC `targets`, not targets registered here.
+
+01 MEASURE
+- `/app/recon` RECONNAISSANCE (pages/Recon.tsx; Radar; num 01). What it is: discovered hosts/DNS/ports/services/endpoints in scope. PageHeader "Reconnaissance", "Hosts, DNS, ports & services and endpoints discovered in scope. sample data". Tabs `Hosts|DNS|Ports & Services|Endpoints`. Hosts `reconHosts`. DNS `reconDns`. Ports & Services `DataTable` (Host, Port, Service, State, Source, Collected at) + `FilterBar` search + sort `<select>`; sample `recon*`; ports 443 https open, 80 http open, 443 https open, 22 ssh filtered; source Nmap. Endpoints `reconEndpoints`. CURRENTLY fully static; read-only; no store; no creation. EXPECTED (doc): sortable/searchable tables; populated by real recon (Nmap/DNS); in-scope only.
+- `/app/scans` SCANS (pages/Scans.tsx; ScanLine; num 01). What it is: scan history + start scan (simulated). PageHeader "Scans", "Scan history with simulated progress. No real scanning. sample data". Action "New scan" (`canMutate`, disabled while `running`). History table ID, Tool (`OWASP ZAP|Nmap`), Target, Status chip (completed->confirmed, failed->critical, else pending), Duration, Alerts; row click->detail `Scan {id}` (metadata + Alerts + `<details>` "Raw output" `<pre>` placeholder `# simulated {tool} output for {target}\n# no real scanning performed`). PAGE-LOCAL useState seeded `scans`; `selectedId`. NEW SCAN `ConfirmDialog`: Assessment, Target, Tool, Profile `baseline|full|service scan|quick`; confirm message; `confirmDisabled` if unauthorized/running. `targetAuthorized`: selected STATIC target has `authorizationReference` trimmed AND `validFrom<=today(2026-12-04)<=validUntil` (empty window allowed). Confirm->`startScan`: blocks `!canMutate`/`!targetAuthorized`/`running`; `running` BLOCKS DUPLICATE SUBMISSIONS; inserts `S-{n}` `status:'running'` `duration:'—'`; toast 'Scan started (simulated).'; `window.setTimeout(1500)` -> `status:'completed', duration:'simulated', alerts:0`; toast 'Scan completed (simulated).'; `setRunning(false)`. NO REAL SCANNING; no findings created; no activity logged; not shared. CURRENTLY simulated + static. EXPECTED (doc + README + mvp.md): real OWASP ZAP / Nmap execution SERVER-SIDE (queued jobs); ZAP JSON IMPORT (MVP `POST /api/v1/scans/import/zap`); raw output STORED BEFORE PARSING; findings generated; statuses pending/running/completed/failed; scope enforced; MVP `GET/POST /api/v1/scans`, `GET /api/v1/scans/{scan}`; TWO-HOUR MVP VERTICAL SLICE `OWASP ZAP Report Import -> Finding Analysis -> AI Explanation -> AI Remediation -> Human Verification -> Dashboard Update`.
+- `/app/checklists` CHECKLISTS (pages/Checklists.tsx; ListChecks; num 01). What it is: manual test checklists. PageHeader "Checklists", "Manual test checklists. Checklists do not change the score. sample data". No actions. CHECKLISTS (`AppStore.checklists`): CL-1 Authentication; CL-2 Session handling; CL-3 Access control; CL-4 Input validation; CL-5 Configuration. item `{label,status,note}`; status `Not tested|Passed|Failed|Not applicable` + note; per-list progress `done/total · %` + `.progress-track`; per-item `<select>` + note input (blur saves); `setChecklistItem`; `canMutate`; CHECKLISTS DO NOT CHANGE SCORE. CURRENTLY live in-memory. EXPECTED (doc): as described. routeMeta "Checklists do not change the score."
+
+02 ANALYZE
+- `/app/findings` FINDINGS (pages/Findings.tsx; ShieldX; num 02). What it is: all findings with filter/search/sort + detail + human verdict. PageHeader "Findings", "All findings with filters, search, sort and detail. sample data". (Legacy `/workspace` redirects here.) FILTERS `FilterBar`: search (`id title endpoint source`, case-insensitive); Severity `all|Critical|High|Medium|Low|Informational`; Status `all|Pending|Confirmed|Rejected`; Sort `id|title|severity|status|date` + Ascending/Descending; `SEV_RANK`; sr-only keyboard sort chips. Empty state. TABLE ID,Title,Severity,Status,Endpoint,Source,Date. Row click->detail. DETAIL (two columns + side panel `.detail-side`): severity/status/id; title; endpoint; DESCRIPTION (=`selected.ai`); `EvidenceViewer`; dashed "AI analysis · not verified" panel `selected.ai` + Suggested fix `selected.fix`; Impact; Suggested fix; YOUR VERDICT (`role=group`): Confirm finding (primary), Reject (outlined; note required `rejectNote`, toast if empty), Reset to pending (text), `canMutate`, note input; DETAILS side list severity/status/source/Assessment (HARDCODED "Assessment #001")/endpoint/date/Remediation status. Reads/Writes `findings`,`setVerdict`,`canMutate`,`toast`. CURRENTLY live in-memory; static sample + edits. EXPECTED (doc + README): scanner-neutral findings; filters/search/sort; 2-col detail; AI separate + unverified; only human verdict changes status; human decision final; evidence preserved; `POST /api/v1/findings/{id}/verify`; `POST /api/v1/findings/{id}/analyze`.
+- `/app/analysis` AI ANALYSIS (pages/Analysis.tsx; Sparkles; num 02). What it is: list of AI analyses linked to findings/scans. PageHeader "AI Analysis", "AI explains alerts. Always marked not verified. No chatbot. sample data". NO CHATBOT. Each `Analysis`: "AI · not verified" chip + id; "Linked to {linkedTo} ({linkedKind})" link->`/app/findings` or `/app/scans`; Interpretation, Impact, Suggested priority, Remediation, Timestamp; note "AI-generated · sample data · never confirms a finding; only a human verdict changes status". RE-ANALYZE button (NOT canMutate-gated): SIMULATED loading 1000ms, then sets `timestamp='2026-12-04'`; no real AI; no status/score change. seeds AI-001/002/003; page-local useState. routeMeta "Always not verified." CURRENTLY static + simulated re-analyze. EXPECTED (doc + README): real AI PROVIDER (GEMINI, SERVER-SIDE); `POST /api/v1/findings/{id}/analyze`; interpretation/impact/prioritization/remediation; AI OUTPUT STORED SEPARATELY; always "not verified"; never confirms; sanitized; no credentials in frontend.
+
+03 VERIFY
+- `/app/verification` VERIFICATION (pages/Verification.tsx; BadgeCheck; num 03). What it is: human verification queue; one pending finding at a time; NAV BADGE + NOTIFICATION source. PageHeader "Verification", "Review pending findings one at a time. Only a human verdict changes status." QUEUE `findings.filter(status==='Pending')`; progress `{i+1} of {n}` + bar; SKIP (cycle); UNDO (last action; restores previous status incl. Rejected/Confirmed else reset pending); empty "Queue is clear / No pending findings to verify." + optional undo. EVIDENCE BESIDE AI ANALYSIS (`EvidenceViewer` + `current.ai/fix` + "AI-generated · sample data · never changes status or score"). YOUR VERDICT: note input (label "Note (required to reject; recorded for Confirm)"); CONFIRM; REJECT (note required toast); ADD NOTE (non-empty toast); `canMutate`. `setVerdict` usage: `confirm()` calls `setVerdict(id,'Confirmed')` — NOTE NOT PASSED (and `setVerdict` only stores `verdictNote` on Rejected); `reject()` requires note; `addNote`. `lastAction` `{id,prevStatus}`. CORE RULE only human verdict changes status; AI can't; only humans verify. MVP `POST /api/v1/findings/{id}/verify`. CURRENTLY live in-memory. NOTE label/impl mismatch. EXPECTED (doc): as above + human decision final.
+- `/app/remediation` REMEDIATION (pages/Remediation.tsx; Wrench; num 03). What it is: track fixes on CONFIRMED findings only. PageHeader "Remediation", "Confirmed findings only. Track owner, due date and status." Confirmed only; ACTIVE vs FIXED. Confirmed auto-gets remediation on Confirm. Cards: severity/id/status chip; title; OWNER; DUE DATE (`type=date`); STATUS `Open|In progress|Ready for retest|Fixed` (`setRemediation`); MARK FIXED button (`canMarkFixed && canMutate`). `ConfirmDialog` "Mark finding Fixed?" retest note required; message re score return + only Assessor; `markFixed`. FIXED (NO DEDUCTION) list. `canMutate`/`canMarkFixed` hints. CONFIRMED+FIXED NO LONGER DEDUCTS. CURRENTLY live in-memory. GAP: status `<select>` can set `Fixed` via `setRemediation` WITHOUT retest note; scoring then stops deducting; `markFixed` enforces. `setRemediation` not logged. routeMeta section Remediation. EXPECTED (doc): only Assessor marks Fixed + retest note; retest; owner/dueDate; score interplay.
+- `/app/reports` REPORTS (pages/Reports.tsx; FileText; num 03). What it is: generate + preview + print report. PageHeader "Reports", "Generate, preview and print. Confirmed findings are separate from pending and rejected. sample data". `report-page`. GENERATE panel: Assessment name input; SECTION PICKER 11 sections (`assessment info, target, scope, methodology, summary, findings, verified vulnerabilities, evidence, severity, impact, remediation`, all default on); GENERATE (`canMutate`) appends REPORT HISTORY `Assessment #001 · score {score} · {YYYY-MM-DD}` (local, not persisted, no file); PRINT TO PDF `window.print()` (+print CSS); Viewer can preview ("Viewer can preview; generation is limited."). PREVIEW `.report-doc`: assessment; target `RM Woodworks · {targets[0].name}`; scope included endpoints + exclusions; methodology "authorized scope; recon; scanning; AI-assisted triage; human verification. Frontend prototype; no live scanning."; summary `Posture score {score} ({band}); score=100−weights Confirmed not Fixed; sample data`; FINDINGS grouped CONFIRMED (not fixed) / PENDING / REJECTED; VERIFIED VULNERABILITIES (all Confirmed + Fixed flag); EVIDENCE (`endpoint — source`); SEVERITY weights `Critical 25 · High 15 · Medium 8 · Low 3 · Informational 0 (confirmed, not fixed)`; IMPACT; REMEDIATION (status + owner). target hardcoded `targets[0]`. score LIVE. NO REAL PDF; no backend storage. `data-report-score`. CURRENTLY preview + browser print + simulated history. EXPECTED (doc + README): backend report builder + PDF EXPORT (`GET/POST /api/v1/reports`, `GET /api/v1/reports/{report}`, `storage/app/reports`); confirmed vs pending/rejected separated; print stylesheet. 
+
+ADMIN
+- `/app/activity` ACTIVITY LOG (pages/Activity.tsx; Activity). What it is: in-session activity. PageHeader "Activity Log", "Actions taken in this prototype session. Not a real audit trail. sample data". TABLE Time/User/Action/Object + `FilterBar` search + User filter + Action filter. `useAppStore().activity`. See section 6 for exactly what's logged. NOT A REAL AUDIT TRAIL. EXPECTED per doc: real audit trail; filters.
+- `/app/users` USERS (pages/Users.tsx; Users). What it is: users + roles. PageHeader "Users", "Users, roles and simulated invitations. sample data". Action INVITE (`isAdmin`). TABLE name/email/role/status + EDIT (`isAdmin`). ROLES panel Admin/Assessor/Viewer + can-do; note "Demo role switcher is in the user menu (top bar). Actions you can't perform are hidden or disabled." INVITE USER `ConfirmDialog` (name/email/role required; "Invitation sent (simulated)."; local; id `U-{n}`; status Active). EDIT USER `ConfirmDialog` ("User updated (simulated)."; local). PAGE-LOCAL useState seeded `users`. CURRENTLY simulated; not connected to app role/session. ROLES matrix (spec + impl): Admin everything incl users/tools; Assessor run scans, verify findings, create reports (+mark Fixed); Viewer read only. EXPECTED (doc): real users/roles; server-enforced; invites; hide/disable; demo switcher.
+- `/app/tools` TESTING TOOLS (pages/Tools.tsx; Plug). What it is: prototype tool connections. PageHeader "Testing Tools", "Prototype tool connections. Nothing here is live. sample data". 4 CARDS: NMAP (host/service/version discovery); DNS UTILITIES (DNS enumeration/fingerprinting in scope); OWASP ZAP (web app vuln scanning on authorized targets); AI PROVIDER (AI explanation/remediation; no real AI in prototype). STATUS "Not connected (prototype)"; "No real keys are shown or stored." CURRENTLY fully static; nothing live. EXPECTED (doc + README): connection config + status; no real keys in frontend; backend Nmap + ZAP + Gemini server-side; `docker/zap` sidecar; Testing Tools admin. (MVP says verify tools available; "never show or store real keys".)
+- `/app/settings` SETTINGS (pages/Settings.tsx; Settings). What it is: profile + simulated password + preferences + reset. PageHeader "Settings", "Profile, password form (simulated), preferences and reset sample data. sample data". PROFILE name (`useState`; NOT applied to store `userName`); role display. PASSWORD (simulated): password input + "Update password (simulated)" (clears field); "No real authentication in this prototype." PREFERENCES: COMPACT MENU checkbox -> `setCompactPreference` (persisted `gauge.sidebar.compact` + `gauge-compact-change` + shell sync); TABLE DENSITY `Comfortable|Compact` -> `gauge.table.density` + `document.documentElement data-density`. SAMPLE DATA: RESET SAMPLE DATA danger `ConfirmDialog` (`canMutate`) -> `resetSampleData()`. CURRENTLY simulated/local. EXPECTED (doc): profile, password (simulated->real), compact menu + density prefs, reset sample data. routeMeta section Settings. Preference key `gauge.table.density`, `COMPACT_KEY`.
+
+=================================================
+8. APP-WIDE STATE, PERSISTENCE, SYNC, EVENTS
+=================================================
+- STORE findings/checklists/activity; verdicts/remediation; toasts; role. One change updates everything (spec section 3). 
+- SHELL `collapsed`,`compact`,`mobileOpen`; keys `gauge.sidebar.collapsed`,`gauge.sidebar.compact`; event `gauge-compact-change` + `storage`; `setCompactPreference`. 
+- DENSITY `gauge.table.density`, `data-density`. SESSION `gauge.mock-session`. 
+- No cross-tab sync for store; no store persistence; no backend; no URL params for filters; no 404 route; BrowserRouter (not hash); no base-path; `StrictMode`. HARDCODED `today=2026-12-04` (Scans, Assessments); sample dates `2026-*`; `Analysis` timestamp reset `2026-12-04`; `resetToPending`.
+
+=================================================
+9. CROSS-CUTTING EXPECTATIONS (SHARED RULES, DONE-WHEN, A11Y, DOMAIN)
+=================================================
+SHARED RULES (App Instructions section 3): one central store; score rule; LOADING + EMPTY + ERROR on every page; TOAST after actions; CONFIRMATION before destructive or scan actions; WIDE TABLES SCROLL INSIDE OWN CONTAINER; REUSABLE Sidebar/TopBar/DataTable/FilterBar/SeverityBadge/StatusBadge/EmptyState/ConfirmDialog/EvidenceViewer/Toast. Section 0: FRONTEND ONLY, MOCK "sample data", NO real scanning/AI/auth (current). 
+BUILD ORDER (section 4): shell+routing -> store/types/sample -> Overview/Findings/Verification -> Assessments/Targets -> Recon/Scans/Checklists -> AI Analysis/Remediation/Reports -> Analytics/Activity/Users/Tools/Settings -> responsive+a11y. 
+DONE-WHEN (prototype, section 5): all 16 routes work + correct active + breadcrumb; sidebar expanded/collapsed/compact/mobile drawer; CONFIRMING F-002 changes score 85->77 everywhere; MARKING IT FIXED returns to 85; VIEWER cannot change data; no horizontal page scroll 360/768/1440; no console errors; BUILD + TESTS PASS. Frontend Instructions section 11: initial score 85 Needs attention; confirming F-002 77; rejecting F-002 back to 85; confirming all four 66 At risk; AI visibly "not verified". CURRENTLY 41 tests pass; build passes.
+
+ROLES (section 5 App Instructions / README): ADMIN everything incl users/tools; ASSESSOR run scans, verify findings, create reports (+mark Fixed); VIEWER read-only. UI hides/disables; store re-checks `canMutate`/`canMarkFixed`; `isAdmin`; DEMO role switcher; NOTHING server-side yet. README target: `app/Http/Middleware` auth/role/scope + `app/Policies` server-side.
+
+DOMAIN INVARIANTS (core rule, stated everywhere): AI ANALYSIS NEVER CONFIRMS A VULNERABILITY; ONLY A HUMAN VERDICT CHANGES FINDING STATUS AND POSTURE SCORE; HUMAN DECISION FINAL; AI output separate; EVIDENCE PRESERVED; scanner-neutral findings; SCOPE ENFORCED SERVER-SIDE; ONLY SCAN AUTHORIZED TARGETS/ASSETS; "The GitHub repository URL is not an authorization to scan"; ONLY scan deployed RM Woodworks URL + assets explicitly authorized by system owner; placeholder addresses in prototype; weights PROTOTYPE PLACEHOLDERS in one config; checklists don't change score; Confirmed+Fixed no deduction; Pending/Rejected no deduction; REJECTING REQUIRES NOTE; MARKING FIXED REQUIRES RETEST NOTE + Assessor/Admin; confirming opens remediation; VIEWER read-only; NOT a real audit trail; NO REAL KEYS; NO password storage. mvp.md/project_details: RM Woodworks ERP inventory; Nmap + OWASP ZAP (>=2 tools); AI Gemini/other; AI explanation/prioritization/remediation; human assessor verifies before `confirmed`; severity classification; dashboard + reports; Laravel + MySQL + React; Docker/Render.
+
+DESIGN SYSTEM: dark BLACK + VIOLET precision instrument; flat; thin borders; small radius; NO neon/matrix/glows/shield-illustrations/gradient washes/emoji/extra gauges; ONE dial; severity word not color alone; tokens (above); SPACE GROTESK + JETBRAINS MONO (app); logo section 3 + "GAUGE" 0.22em; @media print; (README lists reduced subset + stale fonts). 
+ACCESSIBILITY (section 9 + code): real button/a/input/label; keyboard; `role=dialog/menu/menuitem/tablist/tab/listbox/status/alert/img/group` + `aria-label`s; `aria-modal`; `aria-labelledby`; `aria-pressed`; `aria-expanded`; `aria-selected`; `aria-live`; `aria-atomic`; `aria-hidden`; `sr-only`; ESCAPE (drawer, dialog); focus Cancel; 44px touch; contrast >=4.5; 2px accent focus; aria-live score; reduced motion; wide table scroll; no horizontal page scroll; `id="main"`.
+
+=================================================
+10. WHAT IS NOT LIVE / STATIC vs DYNAMIC + FUTURE BACKEND EXPECTATIONS
+=================================================
+NOT LIVE TODAY: no network (fetch/axios absent); `backend/` empty skeleton; no DB; no real auth (mock flag; `RequireSession` unwired); no real scanning (simulated); no real AI (static/simulated); no real notifications; no real audit trail; no persistence (except browser keys); no real reports/PDF file; no real users/roles enforcement; no real search server; static seeds; hardcoded current user/org/assessment; hardcoded today. "Demo mode · sample data only."
+DYNAMIC TODAY: store findings/checklists/activity; score/band/pending; verdicts; remediation; role; page-local lists; layout prefs; toasts; filters; tabs; search; simulated timers. 
+FUTURE API-FIRST (README `/api/v1`, MVP + app notes; Laravel `app/Http/Controllers/Api/V1`, `Services/{Ai,Parsing,Scanning,Risk,Reporting}`, `Jobs`, `Models`, `Policies`, `Requests`, `Resources`, `Enums`, `Middleware`, `app/Console/Commands/zap:import`, `routes/api.php`, MySQL):
+  POST /api/v1/auth/login | POST /api/v1/auth/logout | GET /api/v1/auth/me
+  GET /api/v1/dashboard
+  GET /api/v1/targets | POST /api/v1/targets | PUT /api/v1/targets/{target}
+  POST /api/v1/scans/import/zap | GET /api/v1/scans | GET /api/v1/scans/{scan}
+  GET /api/v1/findings | GET /api/v1/findings/{finding}
+  POST /api/v1/findings/{finding}/analyze | POST /api/v1/findings/{finding}/verify
+  GET /api/v1/reports | POST /api/v1/reports | GET /api/v1/reports/{report}
+plus real scanning (Nmap + ZAP; `zap:import`; ZAP JSON + Nmap parsers; raw evidence `storage/app/{scans,evidence}`; scope checks; queued `Jobs`; `QUEUE_CONNECTION=database`; no Redis; CORS; GEMINI KEY SERVER-ONLY; `/api/v1` versioning; `Severity|status|tool|role` enums; one controller per resource; services hold logic; no AI/tool credentials in frontend; `storage/app/reports`). 
+MVP WORKFLOW: ZAP JSON import -> findings dashboard -> AI interpretation -> AI remediation -> human verification -> updated dashboard -> report. 
+mvp.md MVP SLICE: OWASP ZAP Report Import -> Finding Analysis -> AI Explanation -> AI Remediation -> Human Verification -> Dashboard Update. Preserve section 9 contract while wiring. `docs/mvp.md` also says verify existing structure, don't replace stack, targeted changes, etc.; project_details lists 6 core features + 2-tool + 2-AI minimums.
+
+=================================================
+11. KNOWN GAPS / DISCREPANCIES (DOCS vs CODE) — FOR AN AGENT IMPLEMENTING
+=================================================
+1. README stale: says frontend only sign-in + "not-functional UI preview"; lists `src/api`,`components/layout`,`components/ui`,`app/routes`,`features`,`hooks`,`types`; says Fraunces/Inter; reduced tokens; says backend skeleton (still true); says no authentication yet (still true); actual app is full `/app` shell; no `src/api`.
+2. RequireSession UNUSED; `/app` UNPROTECTED despite "authenticated" language + mock-session protection; current "no authentication yet."
+3. Old `pages/Workspace.tsx` + `styles/workspace.css` DEAD; `/workspace` -> `/app/findings`. (Frontend Instructions section 7.3 replaced.)
+4. `LoadingState`/`ErrorState` UNUSED; no loading/error in pages; no async; no error boundary; no 404.
+5. `shield-x` vs spec `shield-alert`.
+6. Analytics date-range COSMETIC; mock `SCORE_HISTORY`.
+7. Notifications ONLY pending-verification count.
+8. Verification note label "recorded for Confirm" but `confirm()` doesn't pass note; `setVerdict` stores `verdictNote` only on Rejected.
+9. Remediation `status` dropdown can set `Fixed` WITHOUT retest note via `setRemediation`; `markFixed` enforces; scoring checks `status==='Fixed'`; `setRemediation` not logged.
+10. SPLIT STATE: Assessments/Targets/Scans/Users page-local; `Analysis` page-local; `analyses/assessments/targets/scans/recon*/users` static; created items NOT shared/searchable; created assessment -> not found; Scans uses static targets; no findings from simulated scans; nothing persisted.
+11. `resetSampleData` only store; no `setUserName`; Settings name local; demo role unprotected; incomplete activity logging.
+12. HARDCODED `Assessment #001`,`RM Woodworks`,`A-001`,`T-001`,`2026-12-04`, Findings `Assessment #001`, `targets[0]`, `2026-12-04` reset; sample dates; `SAMPLE_*`.
+13. SIMULATED everywhere (scans, re-analyze, invites, password, reset); `window.print` vs real PDF.
+14. `setRole` ungated; `isAdmin` UI-only; `Re-analyze` not `canMutate`; print/preview not gated; `markFixed` checks `canMarkFixed` but `setRemediation('Fixed')` doesn't.
+15. `NavLink end` unset; routeMeta `title`/`description` unused.
+16. `components/Header` (public) vs `TopBar` (app); `workspace.css` legacy.
+
+=================================================
+12. HOW ANOTHER AGENT SHOULD READ THIS SYSTEM
+=================================================
+Start `frontend/src/App.tsx` -> `app/AppShell.tsx` -> `app/Sidebar.tsx` (`NAV_GROUPS`) -> `app/TopBar.tsx` -> `app/routeMeta.ts`. Store `store/AppStore.tsx` + `data/sample.ts` + `lib/scoring.ts`. Pages `app/pages/*`. Components `app/components/*`. Auth `auth/*`. Styles `styles/*`. Specs `docs/GAUGE App Instructions.md` + `docs/GAUGE Frontend Instructions.md`; product `docs/mvp.md`/`docs/project_details.md`/`docs/techstack.md`/`README.md`. Tests `lib/scoring.test.ts`,`store/AppStore.test.tsx`,`smoke.test.tsx`; `npm test`, `npm run build`. 
+MENTAL MODEL: inside = app shell + 16-page static-prototype SPA over one mock store; HUMAN-VERIFIED, AI-ASSISTED SECURITY ASSESSMENT; SCORE = confirmed-not-fixed severity weights; MOCK EVERYTHING labeled sample data; FUTURE = real Laravel API + Nmap/ZAP + AI + real auth + persistence + server enforcement, preserving UI contract + invariants in section 9.
+
+KEY SOURCE FILES INSPECTED
+frontend/src/App.tsx; main.tsx; app/AppShell.tsx; app/Sidebar.tsx; app/TopBar.tsx; app/routeMeta.ts; app/pages/*.tsx (17); app/components/{PageHeader,DataTable,ConfirmDialog,EmptyState,EvidenceViewer,FilterBar,Toast,badges}.tsx; auth/SessionContext.tsx; auth/RequireSession.tsx; store/AppStore.tsx; data/sample.ts; lib/scoring.ts; components/{Logo,PostureGauge}.tsx; pages/Workspace.tsx; styles/{app,tokens}.css; tests; docs/{GAUGE App Instructions,GAUGE Frontend Instructions,mvp,project_details,techstack}.md; README.md; backend/ skeleton.

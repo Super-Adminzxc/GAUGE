@@ -36,6 +36,8 @@
   /* Shape */
   --radius: 4px;
   --radius-panel: 6px;
+  /* Spacing: uniform gap between cards == gap between rows */
+  --gap: 1rem;
 
   /* Layout */
   --max-width: 1280px;

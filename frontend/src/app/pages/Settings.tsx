@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { DataTable, type Column } from '../components/DataTable';
+import { FilterBar, SearchInput } from '../components/FilterBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { useAppStore } from '../../store/AppStore';
-import { setCompactPreference } from '../AppShell';
+import { setCollapsedPreference } from '../AppShell';
+import type { ActivityEntry } from '../../types';
 
 const DENSITY_KEY = 'gauge.table.density';
-const COMPACT_KEY = 'gauge.sidebar.compact';
+const COLLAPSED_KEY = 'gauge.sidebar.collapsed';
+
+const TABS = ['Profile', 'Preferences', 'Activity log', 'Data'] as const;
+type Tab = (typeof TABS)[number];
 
 function readBool(key: string, fallback = false): boolean {
   try {
@@ -15,82 +22,221 @@ function readBool(key: string, fallback = false): boolean {
     return fallback;
   }
 }
-function readDensity(): 'comfortable' | 'compact' {
-  try { return window.localStorage.getItem(DENSITY_KEY) === 'compact' ? 'compact' : 'comfortable'; } catch { return 'comfortable'; }
-}
 
 export function Settings() {
-  const { userName, role, resetSampleData, canMutate } = useAppStore();
-  const [name, setName] = useState(userName);
-  const [password, setPassword] = useState('');
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [compactMenu, setCompactMenu] = useState(() => readBool(COMPACT_KEY));
-  const [density, setDensity] = useState<'comfortable' | 'compact'>(readDensity);
+  const { loading, error, userName, role, setUserName } = useAppStore();
+  const [tab, setTab] = useState<Tab>('Profile');
 
-  // Apply table density app-wide + remember it.
+  if (loading) {
+    return (
+      <div className="page">
+        <PageHeader title="Settings" description="Profile, preferences, activity and data." />
+        <LoadingState label="Loading settings…" />
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="page">
+        <PageHeader title="Settings" description="Profile, preferences, activity and data." />
+        <ErrorState message={error} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="page">
+      <PageHeader title="Settings" description="Profile, preferences, activity and data." />
+
+      <div className="tabs" role="tablist" aria-label="Settings sections">
+        {TABS.map((t) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} className={`tab ${tab === t ? 'is-active' : ''}`} onClick={() => setTab(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+
+      <section className="panel" role="tabpanel" aria-label={tab}>
+        {tab === 'Profile' ? <ProfileTab userName={userName} role={role} setUserName={setUserName} /> : null}
+        {tab === 'Preferences' ? <PreferencesTab /> : null}
+        {tab === 'Activity log' ? <ActivityTab /> : null}
+        {tab === 'Data' ? <DataTab /> : null}
+      </section>
+    </div>
+  );
+}
+
+function ProfileTab({ userName, role, setUserName }: { userName: string; role: string; setUserName: (n: string) => void }) {
+  const [name, setName] = useState(userName);
+  return (
+    <div>
+      <label className="field">
+        <span className="field-label">Name</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <button type="button" className="btn btn-primary" onClick={() => setUserName(name)}>
+        Save name
+      </button>
+      <p className="muted mono">Role: {role} (demo — not enforced)</p>
+    </div>
+  );
+}
+
+function PreferencesTab() {
+  const [density, setDensity] = useState<'comfortable' | 'compact'>(() => {
+    try {
+      return window.localStorage.getItem(DENSITY_KEY) === 'compact' ? 'compact' : 'comfortable';
+    } catch {
+      return 'comfortable';
+    }
+  });
+  const [collapsed, setCollapsed] = useState(() => readBool(COLLAPSED_KEY));
+
   useEffect(() => {
-    try { window.localStorage.setItem(DENSITY_KEY, density); } catch { /* ignore */ }
+    try {
+      window.localStorage.setItem(DENSITY_KEY, density);
+    } catch {
+      /* ignore */
+    }
     document.documentElement.setAttribute('data-density', density);
   }, [density]);
 
   return (
-    <div className="page">
-      <PageHeader title="Settings" description="Profile, password form (simulated), preferences and reset sample data. sample data" />
+    <div>
+      <label className="field">
+        <span className="field-label">Table density</span>
+        <select value={density} onChange={(e) => setDensity(e.target.value as 'comfortable' | 'compact')}>
+          <option value="comfortable">Comfortable</option>
+          <option value="compact">Compact</option>
+        </select>
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={collapsed}
+          onChange={(e) => {
+            setCollapsed(e.target.checked);
+            setCollapsedPreference(e.target.checked);
+          }}
+        />
+        Sidebar collapsed
+      </label>
+    </div>
+  );
+}
 
-      <div className="two-col">
-        {/* Profile */}
-        <section className="panel" aria-labelledby="profile-title">
-          <h2 id="profile-title" className="panel-title">Profile</h2>
-          <label className="field"><span className="field-label">Name</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <p className="muted mono">Role: {role}</p>
-        </section>
+function ActivityTab() {
+  const { activity } = useAppStore();
+  const [search, setSearch] = useState('');
+  const [user, setUser] = useState('');
+  const [action, setAction] = useState('');
 
-        {/* Simulated password form */}
-        <section className="panel" aria-labelledby="password-title">
-          <h2 id="password-title" className="panel-title">Password</h2>
-          <label className="field"><span className="field-label">New password</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-          <button type="button" className="btn btn-outlined" onClick={() => setPassword('')}>Update password (simulated)</button>
-          <p className="muted mono">No real authentication in this prototype.</p>
-        </section>
-      </div>
+  const users = Array.from(new Set(activity.map((a) => a.user)));
+  const actions = Array.from(new Set(activity.map((a) => a.action)));
 
-      {/* Preferences */}
-      <section className="panel" aria-labelledby="prefs-title">
-        <h2 id="prefs-title" className="panel-title">Preferences</h2>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={compactMenu}
-            onChange={(e) => { setCompactMenu(e.target.checked); setCompactPreference(e.target.checked); }}
-          />
-          Compact menu
-        </label>
-        <label className="field"><span className="field-label">Table density</span>
-          <select
-            value={density}
-            onChange={(e) => setDensity(e.target.value as 'comfortable' | 'compact')}
-          >
-            <option value="comfortable">Comfortable</option>
-            <option value="compact">Compact</option>
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return activity.filter((a) => {
+      if (user && a.user !== user) return false;
+      if (action && a.action !== action) return false;
+      if (q && !(`${a.user} ${a.action} ${a.object}`.toLowerCase().includes(q))) return false;
+      return true;
+    });
+  }, [activity, search, user, action]);
+
+  const columns: Column<ActivityEntry>[] = [
+    { key: 'time', header: 'Time', render: (a) => <span className="mono">{a.time}</span> },
+    { key: 'user', header: 'User', render: (a) => a.user },
+    { key: 'action', header: 'Action', render: (a) => a.action },
+    { key: 'object', header: 'Object', render: (a) => <span className="mono">{a.object}</span> },
+  ];
+
+  return (
+    <div>
+      <FilterBar>
+        <SearchInput value={search} onChange={setSearch} label="Search" placeholder="Search…" />
+        <label className="filter-select">
+          <span className="sr-only">User</span>
+          <select value={user} onChange={(e) => setUser(e.target.value)}>
+            <option value="">User: all</option>
+            {users.map((u) => <option key={u} value={u}>{u}</option>)}
           </select>
         </label>
-      </section>
+        <label className="filter-select">
+          <span className="sr-only">Action</span>
+          <select value={action} onChange={(e) => setAction(e.target.value)}>
+            <option value="">Action: all</option>
+            {actions.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </label>
+      </FilterBar>
+      <DataTable columns={columns} rows={rows} rowKey={(a) => a.id} empty={<EmptyState title="No activity" message="Actions you take are recorded here." />} />
+    </div>
+  );
+}
 
-      {/* Reset sample data */}
-      <section className="panel" aria-labelledby="reset-title">
-        <h2 id="reset-title" className="panel-title">Sample data</h2>
-        <p className="muted">Reset all changes in this session back to the original sample data.</p>
-        <button type="button" className="btn btn-danger" disabled={!canMutate} onClick={() => setConfirmReset(true)}>Reset sample data</button>
-      </section>
+function DataTab() {
+  const { exportWorkspace, importWorkspace, clearAllData, toast } = useAppStore();
+  const [confirmClear, setConfirmClear] = useState(false);
+  const importRef = useRef<HTMLInputElement>(null);
+
+  async function handleExport() {
+    const json = await exportWorkspace();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'gauge-workspace.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('Workspace exported.', 'success');
+  }
+
+  async function handleImport(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await importWorkspace(text);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Import failed.', 'error');
+    } finally {
+      e.target.value = '';
+    }
+  }
+
+  return (
+    <div>
+      <h2 className="panel-title">Export</h2>
+      <p className="muted">Download the whole workspace as a JSON backup.</p>
+      <button type="button" className="btn btn-outlined" onClick={handleExport}>
+        Export workspace
+      </button>
+
+      <h2 className="panel-title" style={{ marginTop: '1.5rem' }}>Import</h2>
+      <p className="muted">Restore a workspace backup. This replaces the current data.</p>
+      <button type="button" className="btn btn-outlined" onClick={() => importRef.current?.click()}>
+        Import workspace
+      </button>
+      <input ref={importRef} type="file" accept=".json,application/json" className="sr-only" onChange={handleImport} />
+
+      <h2 className="panel-title" style={{ marginTop: '1.5rem' }}>Danger zone</h2>
+      <p className="muted">Permanently clear all data in this workspace.</p>
+      <button type="button" className="btn btn-danger" onClick={() => setConfirmClear(true)}>
+        Clear all data
+      </button>
 
       <ConfirmDialog
-        open={confirmReset}
-        title="Reset sample data?"
-        message="This clears all changes in this session. This cannot be undone."
-        confirmLabel="Reset"
+        open={confirmClear}
+        title="Clear all data?"
+        message="This permanently deletes every assessment, target, scan, finding, checklist and activity entry. This cannot be undone."
+        confirmLabel="Clear all data"
         danger
-        onCancel={() => setConfirmReset(false)}
-        onConfirm={() => { resetSampleData(); setConfirmReset(false); }}
+        onCancel={() => setConfirmClear(false)}
+        onConfirm={() => {
+          clearAllData();
+          setConfirmClear(false);
+        }}
       />
     </div>
   );

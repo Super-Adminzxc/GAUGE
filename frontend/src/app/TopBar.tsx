@@ -1,12 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, CircleUser, LogOut, Menu, PanelLeft, Search } from 'lucide-react';
 import { useAppStore } from '../store/AppStore';
 import { useSession } from '../auth/SessionContext';
 import { routeMeta } from './routeMeta';
-import { assessments, targets, type Role } from '../data/sample';
-
-const ROLES: Role[] = ['Admin', 'Assessor', 'Viewer'];
+import { ROLES, type Role } from '../types';
 
 interface TopBarProps {
   onToggleSidebar: () => void;
@@ -16,11 +14,17 @@ interface TopBarProps {
 export function TopBar({ onToggleSidebar, onToggleMobile }: TopBarProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { findings, pendingCount, userName, role, setRole } = useAppStore();
+  const { findings, targets, scans, assessments, pendingCount, userName, role, setRole } = useAppStore();
   const { signOut } = useSession();
+
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const notifRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
 
   const meta = routeMeta(location.pathname);
 
@@ -30,13 +34,54 @@ export function TopBar({ onToggleSidebar, onToggleMobile }: TopBarProps) {
     const out: { kind: string; label: string; to: string }[] = [];
     for (const a of assessments) if (a.name.toLowerCase().includes(q)) out.push({ kind: 'Assessment', label: a.name, to: `/app/assessments/${a.id}` });
     for (const f of findings) if (f.title.toLowerCase().includes(q) || f.id.toLowerCase().includes(q)) out.push({ kind: 'Finding', label: `${f.id} ${f.title}`, to: `/app/findings` });
-    for (const t of targets) if (t.name.toLowerCase().includes(q) || t.domain.toLowerCase().includes(q)) out.push({ kind: 'Target', label: t.name, to: `/app/targets` });
+    for (const t of targets) if (t.name.toLowerCase().includes(q) || t.domain.toLowerCase().includes(q)) out.push({ kind: 'Target', label: `${t.name} (${t.domain})`, to: `/app/assessments/${t.assessmentId}` });
+    for (const s of scans) if (s.tool.toLowerCase().includes(q) || s.targetName.toLowerCase().includes(q) || s.sourceFile.toLowerCase().includes(q)) out.push({ kind: 'Scan', label: `${s.tool} · ${s.sourceFile}`, to: `/app/scanners` });
     return out.slice(0, 8);
-  }, [query, findings]);
+  }, [query, assessments, findings, targets, scans]);
+
+  const recentImports = useMemo(() => [...scans].sort((a, b) => b.importedAt.localeCompare(a.importedAt)).slice(0, 3), [scans]);
+
+  // Escape + outside-click close for dropdowns.
+  useEffect(() => {
+    function onDown(e: MouseEvent) {
+      const target = e.target as Node;
+      if (!notifRef.current?.contains(target)) setNotifOpen(false);
+      if (!menuRef.current?.contains(target)) setMenuOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setNotifOpen(false);
+        setQuery('');
+      }
+    }
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  useEffect(() => setActiveIndex(0), [query]);
 
   function go(to: string) {
     setQuery('');
     navigate(to);
+  }
+
+  function onSearchKey(e: ReactKeyboardEvent<HTMLInputElement>) {
+    if (results.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((i) => (i + 1) % results.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((i) => (i - 1 + results.length) % results.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      go(results[activeIndex].to);
+    }
   }
 
   return (
@@ -54,21 +99,25 @@ export function TopBar({ onToggleSidebar, onToggleMobile }: TopBarProps) {
       </div>
 
       <div className="topbar-right">
-        {/* Search: assessments, findings, targets */}
-        <div className="topbar-search">
+        {/* Search across the whole store */}
+        <div className="topbar-search" ref={searchRef}>
           <Search size={16} aria-hidden="true" />
           <input
             type="search"
-            placeholder="Search assessments, findings, targets"
-            aria-label="Search assessments, findings, targets"
+            placeholder="Search assessments, findings, targets, scans"
+            aria-label="Search assessments, findings, targets, scans"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onSearchKey}
+            role="combobox"
+            aria-expanded={results.length > 0}
+            aria-activedescendant={results.length ? `search-result-${activeIndex}` : undefined}
           />
           {results.length > 0 ? (
             <ul className="search-results" role="listbox">
-              {results.map((r) => (
-                <li key={r.kind + r.to + r.label}>
-                  <button type="button" onClick={() => go(r.to)}>
+              {results.map((r, i) => (
+                <li key={r.kind + r.to + r.label} id={`search-result-${i}`} role="option" aria-selected={i === activeIndex}>
+                  <button type="button" className={i === activeIndex ? 'is-active' : ''} onMouseEnter={() => setActiveIndex(i)} onClick={() => go(r.to)}>
                     <span className="search-kind mono">{r.kind}</span> {r.label}
                   </button>
                 </li>
@@ -78,7 +127,7 @@ export function TopBar({ onToggleSidebar, onToggleMobile }: TopBarProps) {
         </div>
 
         {/* Notifications */}
-        <div className="menu-wrap">
+        <div className="menu-wrap" ref={notifRef}>
           <button type="button" className="icon-btn" aria-label="Notifications" aria-expanded={notifOpen} onClick={() => setNotifOpen((v) => !v)}>
             <Bell size={18} aria-hidden="true" />
             {pendingCount > 0 ? <span className="notif-dot" aria-hidden="true" /> : null}
@@ -90,15 +139,24 @@ export function TopBar({ onToggleSidebar, onToggleMobile }: TopBarProps) {
                 <button type="button" role="menuitem" onClick={() => { setNotifOpen(false); navigate('/app/verification'); }}>
                   {pendingCount} finding{pendingCount === 1 ? '' : 's'} pending verification
                 </button>
-              ) : (
-                <p className="dropdown-empty">No pending verification.</p>
-              )}
+              ) : null}
+              {recentImports.length > 0 ? (
+                <>
+                  <p className="dropdown-title">Recent imports</p>
+                  {recentImports.map((s) => (
+                    <button type="button" key={s.id} role="menuitem" onClick={() => { setNotifOpen(false); navigate('/app/scanners'); }}>
+                      {s.tool} · {s.sourceFile}
+                    </button>
+                  ))}
+                </>
+              ) : null}
+              {pendingCount === 0 && recentImports.length === 0 ? <p className="dropdown-empty">No notifications.</p> : null}
             </div>
           ) : null}
         </div>
 
         {/* User menu */}
-        <div className="menu-wrap">
+        <div className="menu-wrap" ref={menuRef}>
           <button type="button" className="user-menu-btn" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
             <CircleUser size={18} aria-hidden="true" />
             <span className="user-menu-name">{userName}</span>
@@ -108,7 +166,7 @@ export function TopBar({ onToggleSidebar, onToggleMobile }: TopBarProps) {
             <div className="dropdown" role="menu">
               <p className="dropdown-title">User menu</p>
               <div className="dropdown-role">
-                <label htmlFor="role-switch">Demo role</label>
+                <label htmlFor="role-switch">Demo role (not enforced)</label>
                 <select id="role-switch" value={role} onChange={(e) => setRole(e.target.value as Role)}>
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -117,11 +175,7 @@ export function TopBar({ onToggleSidebar, onToggleMobile }: TopBarProps) {
                   ))}
                 </select>
               </div>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => { setMenuOpen(false); navigate('/', { replace: true }); signOut(); }}
-              >
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); navigate('/', { replace: true }); signOut(); }}>
                 <LogOut size={16} aria-hidden="true" /> Sign out
               </button>
             </div>

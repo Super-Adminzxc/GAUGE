@@ -5,8 +5,7 @@ import { TopBar } from './TopBar';
 import { ToastRegion } from './components/Toast';
 
 const COLLAPSED_KEY = 'gauge.sidebar.collapsed';
-const COMPACT_KEY = 'gauge.sidebar.compact';
-const COMPACT_EVENT = 'gauge-compact-change';
+const COLLAPSED_EVENT = 'gauge-sidebar-change';
 
 function readBool(key: string): boolean {
   try {
@@ -26,7 +25,6 @@ function writeBool(key: string, value: boolean) {
 /** App shell: sidebar + slim top bar + scrolling content. */
 export function AppShell() {
   const [collapsed, setCollapsed] = useState<boolean>(() => readBool(COLLAPSED_KEY));
-  const [compact, setCompact] = useState<boolean>(() => readBool(COMPACT_KEY));
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const toggleCollapsed = useCallback(() => {
@@ -36,20 +34,13 @@ export function AppShell() {
     });
   }, []);
 
-  const toggleCompact = useCallback(() => {
-    setCompact((v) => {
-      writeBool(COMPACT_KEY, !v);
-      return !v;
-    });
-  }, []);
-
-  // Sync with Settings preferences + other tabs. Remember collapsed/compact.
+  // Sync with Settings preferences + other tabs.
   useEffect(() => {
-    const sync = () => setCompact(readBool(COMPACT_KEY));
-    window.addEventListener(COMPACT_EVENT, sync);
+    const sync = () => setCollapsed(readBool(COLLAPSED_KEY));
+    window.addEventListener(COLLAPSED_EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {
-      window.removeEventListener(COMPACT_EVENT, sync);
+      window.removeEventListener(COLLAPSED_EVENT, sync);
       window.removeEventListener('storage', sync);
     };
   }, []);
@@ -58,14 +49,7 @@ export function AppShell() {
 
   return (
     <div className={`app-shell-inner ${collapsed ? 'sidebar-collapsed' : ''}`}>
-      <Sidebar
-        collapsed={collapsed}
-        compact={compact}
-        mobileOpen={mobileOpen}
-        onToggleCollapsed={toggleCollapsed}
-        onToggleCompact={toggleCompact}
-        onCloseMobile={closeMobile}
-      />
+      <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} onToggleCollapsed={toggleCollapsed} onCloseMobile={closeMobile} />
       <div className="app-main">
         <TopBar onToggleSidebar={toggleCollapsed} onToggleMobile={() => setMobileOpen((v) => !v)} />
         <main className="app-content" id="main">
@@ -77,8 +61,8 @@ export function AppShell() {
   );
 }
 
-/** Set compact menu preference (e.g. from Settings); persists + notifies the shell. */
-export function setCompactPreference(value: boolean) {
-  writeBool(COMPACT_KEY, value);
-  window.dispatchEvent(new Event(COMPACT_EVENT));
+/** Set sidebar-collapsed preference (e.g. from Settings); persists + notifies the shell. */
+export function setCollapsedPreference(value: boolean) {
+  writeBool(COLLAPSED_KEY, value);
+  window.dispatchEvent(new Event(COLLAPSED_EVENT));
 }

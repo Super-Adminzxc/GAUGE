@@ -1,0 +1,296 @@
+import { useRef, useState, type DragEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { FileJson, FileText, ScanLine, ShieldX } from 'lucide-react';
+import { PageHeader } from '../components/PageHeader';
+import { DataTable, type Column } from '../components/DataTable';
+import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
+import { EvidenceViewer } from '../components/EvidenceViewer';
+import { Badge } from '../components/badges';
+import { useAppStore, type ZapImportPreview, type NmapImportPreview } from '../../store/AppStore';
+import { inDateWindow, todayISO } from '../../lib/time';
+import type { Scan, ScanTool } from '../../types';
+
+type Tool = 'ZAP' | 'Nmap';
+
+export function Scanners() {
+  const { loading, error, scans, assessments, targets, selectedAssessment, canMutate, previewZap, importZap, previewNmap, importNmap } = useAppStore();
+  const [importTool, setImportTool] = useState<Tool | null>(null);
+  const [toolFilter, setToolFilter] = useState<ScanTool | ''>('');
+  const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
+
+  if (loading) {
+    return (
+      <div className="page">
+        <PageHeader title="Scanners" description="Import OWASP ZAP and Nmap results." />
+        <LoadingState label="Loading scanners…" />
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="page">
+        <PageHeader title="Scanners" description="Import OWASP ZAP and Nmap results." />
+        <ErrorState message={error} />
+      </div>
+    );
+  }
+
+  const zapScans = scans.filter((s) => s.tool === 'OWASP ZAP');
+  const nmapScans = scans.filter((s) => s.tool === 'Nmap');
+  const lastImport = (list: Scan[]) => (list.length ? [...list].sort((a, b) => b.importedAt.localeCompare(a.importedAt))[0].importedAt : '—');
+
+  const rows = toolFilter ? scans.filter((s) => s.tool === toolFilter) : scans;
+  const selectedScan = scans.find((s) => s.id === selectedScanId) ?? null;
+
+  // Authorization + scope check (wired in the UI now; the button needs a backend).
+  const today = todayISO();
+  const scopedTarget = targets.find((t) => t.assessmentId === selectedAssessment?.id && t.authorizationReference.trim() && inDateWindow(today, t.validFrom, t.validUntil));
+  const authorized = Boolean(selectedAssessment && scopedTarget);
+
+  const cols: Column<Scan>[] = [
+    { key: 'tool', header: 'Tool', render: (s) => s.tool },
+    { key: 'assessment', header: 'Assessment', render: (s) => assessments.find((a) => a.id === s.assessmentId)?.name ?? '—' },
+    { key: 'target', header: 'Target', render: (s) => s.targetName },
+    { key: 'file', header: 'Source file', render: (s) => <span className="mono">{s.sourceFile}</span> },
+    { key: 'importedAt', header: 'Imported at', render: (s) => <span className="mono">{s.importedAt}</span> },
+    {
+      key: 'counts',
+      header: 'Counts',
+      render: (s) => <span className="mono">{s.tool === 'OWASP ZAP' ? `${s.alertCount} alerts · ${s.findingCount} findings` : `${s.hostCount} hosts · ${s.openPortCount} open ports`}</span>,
+    },
+  ];
+
+  return (
+    <div className="page">
+      <PageHeader title="Scanners" description="Bring in real scanner output — OWASP ZAP and Nmap are highlighted." />
+
+      <div className="tool-grid">
+        <section className="panel tool-card" aria-labelledby="zap-card">
+          <div className="panel-head-row">
+            <h2 id="zap-card" className="panel-title mono">
+              OWASP ZAP
+            </h2>
+            <Badge className="status-rejected">Not connected</Badge>
+          </div>
+          <p className="muted">Web application vulnerability scanning.</p>
+          <dl className="side-list">
+            <div><dt>Imports</dt><dd className="mono">{zapScans.length}</dd></div>
+            <div><dt>Last import</dt><dd className="mono">{lastImport(zapScans)}</dd></div>
+            <div><dt>Alerts</dt><dd className="mono">{zapScans.reduce((n, s) => n + s.alertCount, 0)}</dd></div>
+          </dl>
+          <p className="muted mono hint">Export the ZAP report as traditional JSON: Report → Export → JSON.</p>
+          <div className="verdict-actions">
+            <button type="button" className="btn btn-primary" onClick={() => setImportTool('ZAP')}>
+              <FileJson size={16} aria-hidden="true" /> Import ZAP report
+            </button>
+          </div>
+          <p className="muted">Live scanning: not connected (needs backend)</p>
+          <button type="button" className="btn btn-outlined" disabled title="Server-side scanning is not connected yet.">
+            <ScanLine size={16} aria-hidden="true" /> Run scan
+          </button>
+        </section>
+
+        <section className="panel tool-card" aria-labelledby="nmap-card">
+          <div className="panel-head-row">
+            <h2 id="nmap-card" className="panel-title mono">
+              Nmap
+            </h2>
+            <Badge className="status-rejected">Not connected</Badge>
+          </div>
+          <p className="muted">Host, port and service discovery.</p>
+          <dl className="side-list">
+            <div><dt>Imports</dt><dd className="mono">{nmapScans.length}</dd></div>
+            <div><dt>Last import</dt><dd className="mono">{lastImport(nmapScans)}</dd></div>
+            <div><dt>Hosts / open ports</dt><dd className="mono">{nmapScans.reduce((n, s) => n + s.hostCount, 0)} / {nmapScans.reduce((n, s) => n + s.openPortCount, 0)}</dd></div>
+          </dl>
+          <p className="muted mono hint">nmap -oX results.xml &lt;authorized target&gt;</p>
+          <div className="verdict-actions">
+            <button type="button" className="btn btn-primary" onClick={() => setImportTool('Nmap')}>
+              <FileText size={16} aria-hidden="true" /> Import Nmap XML
+            </button>
+          </div>
+          <p className="muted">Live scanning: not connected (needs backend)</p>
+          <button type="button" className="btn btn-outlined" disabled title="Server-side scanning is not connected yet.">
+            <ScanLine size={16} aria-hidden="true" /> Run scan
+          </button>
+        </section>
+      </div>
+
+      <p className="muted mono safety">{authorized ? `Scope authorized for ${selectedAssessment?.name}.` : 'Select an assessment with an authorized target in scope before scanning.'}</p>
+      <p className="muted safety">Only scan systems you are authorized to test.</p>
+
+      <section className="panel" aria-labelledby="scan-history-title">
+        <div className="panel-head-row">
+          <h2 id="scan-history-title" className="panel-title">Scan history</h2>
+          <label className="filter-select">
+            <span className="sr-only">Filter by tool</span>
+            <select value={toolFilter} onChange={(e) => setToolFilter(e.target.value as ScanTool | '')}>
+              <option value="">Tool: all</option>
+              <option value="OWASP ZAP">OWASP ZAP</option>
+              <option value="Nmap">Nmap</option>
+            </select>
+          </label>
+        </div>
+        <DataTable columns={cols} rows={rows} rowKey={(s) => s.id} onRowClick={(s) => setSelectedScanId(s.id)} empty={<EmptyState title="No scans" message="Import a ZAP or Nmap report to populate scan history." />} />
+      </section>
+
+      {selectedScan ? (
+        <section className="panel" aria-labelledby="scan-detail-title">
+          <h2 id="scan-detail-title" className="panel-title">Scan {selectedScan.id}</h2>
+          <dl className="side-list">
+            <div><dt>Tool</dt><dd>{selectedScan.tool}</dd></div>
+            <div><dt>Target</dt><dd>{selectedScan.targetName}</dd></div>
+            <div><dt>Source file</dt><dd className="mono">{selectedScan.sourceFile}</dd></div>
+            <div><dt>Imported at</dt><dd className="mono">{selectedScan.importedAt}</dd></div>
+          </dl>
+          <div className="verdict-actions">
+            {selectedScan.tool === 'OWASP ZAP' ? (
+              <Link className="btn btn-outlined" to="/app/findings"><ShieldX size={16} aria-hidden="true" /> View findings</Link>
+            ) : (
+              <Link className="btn btn-outlined" to={`/app/assessments/${selectedScan.assessmentId}`}>View recon</Link>
+            )}
+          </div>
+          <h3 className="block-label">Raw output (preserved)</h3>
+          <EvidenceViewer evidence={selectedScan.rawOutput} />
+        </section>
+      ) : null}
+
+      {importTool ? (
+        <ImportModal
+          tool={importTool}
+          onClose={() => setImportTool(null)}
+          previewZap={previewZap}
+          importZap={importZap}
+          previewNmap={previewNmap}
+          importNmap={importNmap}
+          hasAssessment={Boolean(selectedAssessment)}
+          canMutate={canMutate}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/* ------------------------------ Import modal ------------------------------ */
+
+interface ImportModalProps {
+  tool: Tool;
+  onClose: () => void;
+  previewZap: (assessmentId: string, text: string) => ZapImportPreview;
+  importZap: (assessmentId: string, fileName: string, text: string) => { findingsCreated: number; skipped: number; scanId: string };
+  previewNmap: (text: string) => NmapImportPreview;
+  importNmap: (assessmentId: string, fileName: string, text: string, createFindings: boolean) => { findingsCreated: number; skipped: number; scanId: string };
+  hasAssessment: boolean;
+  canMutate: boolean;
+}
+
+function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, importNmap, hasAssessment, canMutate }: ImportModalProps) {
+  const { selectedAssessment } = useAppStore();
+  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [zapPreview, setZapPreview] = useState<ZapImportPreview | null>(null);
+  const [nmapPreview, setNmapPreview] = useState<NmapImportPreview | null>(null);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [createFindings, setCreateFindings] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const accept = tool === 'ZAP' ? '.json,application/json' : '.xml,text/xml';
+
+  async function handleFile(f: File | undefined | null) {
+    if (!f) return;
+    setParseError(null);
+    setZapPreview(null);
+    setNmapPreview(null);
+    setFile(null);
+    try {
+      const text = await f.text();
+      if (!text.trim()) {
+        setParseError('That file is empty.');
+        return;
+      }
+      if (tool === 'ZAP') {
+        const preview = previewZap(selectedAssessment?.id ?? '', text);
+        setZapPreview(preview);
+        setFile({ name: f.name, text });
+      } else {
+        const preview = previewNmap(text);
+        setNmapPreview(preview);
+        setFile({ name: f.name, text });
+      }
+    } catch (e) {
+      setParseError(e instanceof Error ? e.message : 'Could not read that file.');
+    }
+  }
+
+  function confirm() {
+    if (!file || !selectedAssessment) return;
+    try {
+      if (tool === 'ZAP') {
+        importZap(selectedAssessment.id, file.name, file.text);
+      } else {
+        importNmap(selectedAssessment.id, file.name, file.text, createFindings);
+      }
+      onClose();
+    } catch (e) {
+      setParseError(e instanceof Error ? e.message : 'Import failed.');
+    }
+  }
+
+  function onDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    handleFile(e.dataTransfer.files[0]);
+  }
+
+  return (
+    <div className="dialog-scrim" onClick={onClose}>
+      <div className="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="import-title" onClick={(e) => e.stopPropagation()}>
+        <h2 id="import-title" className="dialog-title">
+          Import {tool === 'ZAP' ? 'OWASP ZAP report' : 'Nmap XML'}
+        </h2>
+        {!hasAssessment ? (
+          <p className="field-error" role="alert">
+            Select an assessment in the sidebar first — imports are scoped to an assessment.
+          </p>
+        ) : null}
+
+        <div className="dropzone" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onClick={() => inputRef.current?.click()}>
+          <p>Drag a file here, or click to choose.</p>
+          <input ref={inputRef} type="file" accept={accept} className="sr-only" onChange={(e) => handleFile(e.target.files?.[0])} />
+        </div>
+
+        {parseError ? <p className="field-error" role="alert">{parseError}</p> : null}
+
+        {tool === 'ZAP' && zapPreview ? (
+          <div className="import-preview">
+            <p>
+              <strong>{zapPreview.total} alerts found, {zapPreview.duplicateCount} already imported.</strong>
+            </p>
+            <p className="muted">{zapPreview.newCount} new finding{zapPreview.newCount === 1 ? '' : 's'} will be created.</p>
+          </div>
+        ) : null}
+
+        {tool === 'Nmap' && nmapPreview ? (
+          <div className="import-preview">
+            <p>
+              <strong>
+                {nmapPreview.hosts} host{nmapPreview.hosts === 1 ? '' : 's'}, {nmapPreview.openPorts} open port{nmapPreview.openPorts === 1 ? '' : 's'}, {nmapPreview.dns} DNS record{nmapPreview.dns === 1 ? '' : 's'}.
+              </strong>
+            </p>
+            <label className="check">
+              <input type="checkbox" checked={createFindings} onChange={(e) => setCreateFindings(e.target.checked)} />
+              Create informational findings from open ports and exposed versions
+            </label>
+          </div>
+        ) : null}
+
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-outlined" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" disabled={!file || !selectedAssessment || !canMutate} onClick={confirm}>
+            Import
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
