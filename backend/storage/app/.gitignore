@@ -1,0 +1,6 @@
+*
+!private/
+!public/
+!.gitignore
+!scans/
+!scans/.gitkeep

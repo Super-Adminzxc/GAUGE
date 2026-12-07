@@ -1,0 +1,56 @@
+<?php
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | OWASP ZAP
+    |--------------------------------------------------------------------------
+    |
+    | Gauge starts a private ZAP daemon for each scan, so scans do not collide
+    | with a ZAP instance the user may already have open. Set ZAP_PATH to the
+    | bundled `zap.bat` / `zap.sh`, a ZAP home directory, or a command on PATH.
+    |
+    */
+
+    'zap' => [
+        'path' => env('ZAP_PATH'),
+
+        'java_path' => env('JAVA_PATH'),
+
+        'port' => (int) env('ZAP_PORT', 8091),
+
+        'api_key' => env('ZAP_API_KEY', 'gauge-zap'),
+
+        'startup_timeout' => (int) env('ZAP_STARTUP_TIMEOUT', 90),
+
+        'scan_timeout' => (int) env('ZAP_SCAN_TIMEOUT', 900),
+
+        'active_scan_timeout' => (int) env('ZAP_ACTIVE_SCAN_TIMEOUT', 1800),
+
+        'allow_private_targets' => (bool) env('ZAP_ALLOW_PRIVATE', false),
+
+        'allow_active_scan' => (bool) env('ZAP_ALLOW_ACTIVE', false),
+
+        'keep_home' => (bool) env('ZAP_KEEP_HOME', false),
+
+        'max_log_lines' => 300,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Scan job dispatch
+    |--------------------------------------------------------------------------
+    |
+    | `background` starts an Artisan worker per scan and returns immediately.
+    | Use `sync` in tests or when a queue worker is responsible for the job.
+    |
+    */
+
+    'dispatch' => env('SCAN_DISPATCH', 'background'),
+
+    'scans' => [
+        'disk' => env('SCAN_DISK', 'scans'),
+    ],
+
+];
