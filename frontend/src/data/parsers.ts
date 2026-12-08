@@ -1,6 +1,8 @@
 /**
- * Client-side scanners parsers (no backend yet).
+ * Client-side scanners parsers.
  *
+ * Manual imports and live-scan reports (fetched from the backend) share these
+ * parsers:
  * - OWASP ZAP: traditional JSON report (`site[].alerts[]`).
  * - Nmap: XML output from `nmap -oX`.
  *

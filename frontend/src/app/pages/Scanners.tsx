@@ -6,6 +6,7 @@ import { DataTable, type Column } from '../components/DataTable';
 import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { EvidenceViewer } from '../components/EvidenceViewer';
 import { LiveScanDialog } from '../components/LiveScanDialog';
+import { LiveNmapDialog } from '../components/LiveNmapDialog';
 import { Badge } from '../components/badges';
 import { useAppStore, type ZapImportPreview, type NmapImportPreview } from '../../store/AppStore';
 import { inDateWindow, todayISO } from '../../lib/time';
@@ -17,6 +18,7 @@ export function Scanners() {
   const { loading, error, scans, assessments, targets, selectedAssessment, canMutate, previewZap, importZap, previewNmap, importNmap, ai } = useAppStore();
   const [importTool, setImportTool] = useState<Tool | null>(null);
   const [liveScanOpen, setLiveScanOpen] = useState(false);
+  const [liveNmapOpen, setLiveNmapOpen] = useState(false);
   const [toolFilter, setToolFilter] = useState<ScanTool | ''>('');
   const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
 
@@ -44,7 +46,8 @@ export function Scanners() {
   const rows = toolFilter ? scans.filter((s) => s.tool === toolFilter) : scans;
   const selectedScan = scans.find((s) => s.id === selectedScanId) ?? null;
 
-  // Authorization + scope check (wired in the UI now; the button needs a backend).
+  // Authorization + scope check for the safety banner. The server re-validates
+  // every scan target before dispatching a worker.
   const today = todayISO();
   const scopedTarget = targets.find((t) => t.assessmentId === selectedAssessment?.id && t.authorizationReference.trim() && inDateWindow(today, t.validFrom, t.validUntil));
   const authorized = Boolean(selectedAssessment && scopedTarget);
@@ -117,8 +120,16 @@ export function Scanners() {
               <FileText size={16} aria-hidden="true" /> Import Nmap XML
             </button>
           </div>
-          <p className="muted">Live scanning: not connected (needs backend)</p>
-          <button type="button" className="btn btn-outlined" disabled title="Server-side scanning is not connected yet.">
+          <p className="muted">
+            Run a live server-side Nmap scan on an authorized target, then import results.
+          </p>
+          <button
+            type="button"
+            className="btn btn-outlined"
+            disabled={!canMutate || !selectedAssessment}
+            title={!selectedAssessment ? 'Select an assessment in the sidebar first.' : 'Run a live Nmap scan.'}
+            onClick={() => setLiveNmapOpen(true)}
+          >
             <ScanLine size={16} aria-hidden="true" /> Run scan
           </button>
         </section>
@@ -187,6 +198,17 @@ export function Scanners() {
           previewZap={previewZap}
           importZap={importZap}
           onClose={() => setLiveScanOpen(false)}
+        />
+      ) : null}
+
+      {liveNmapOpen && selectedAssessment ? (
+        <LiveNmapDialog
+          assessment={selectedAssessment}
+          targets={targets}
+          canMutate={canMutate}
+          previewNmap={previewNmap}
+          importNmap={importNmap}
+          onClose={() => setLiveNmapOpen(false)}
         />
       ) : null}
     </div>

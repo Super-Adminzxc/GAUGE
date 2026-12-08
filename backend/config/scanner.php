@@ -39,6 +39,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Nmap
+    |--------------------------------------------------------------------------
+    |
+    | Nmap live scanning performs host/port discovery only. Set NMAP_PATH to
+    | the nmap executable, or leave it empty to use nmap/nmap.exe on PATH.
+    | Private/loopback targets share the ZAP_ALLOW_PRIVATE policy above.
+    |
+    */
+
+    'nmap' => [
+        'path' => env('NMAP_PATH'),
+
+        'timeout' => (int) env('NMAP_TIMEOUT', 300),
+
+        'max_log_lines' => (int) env('NMAP_MAX_LOG_LINES', 300),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Scan job dispatch
     |--------------------------------------------------------------------------
     |

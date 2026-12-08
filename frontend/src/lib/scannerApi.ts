@@ -59,6 +59,55 @@ export interface ScannerHealth {
   };
 }
 
+/* ------------------------------- Nmap -------------------------------- */
+
+export interface StartNmapScanPayload {
+  url: string;
+  assessment_id?: string;
+  target_id?: string;
+  target?: LiveScanTarget;
+  confirm_authorized: boolean;
+}
+
+export interface NmapScanStatus {
+  id: string;
+  status: ScanJobStatus;
+  progress: number;
+  message: string;
+  url: string;
+  assessment_id?: string | null;
+  target_id?: string | null;
+  target_name?: string | null;
+  report_available: boolean;
+  host_count?: number;
+  port_count?: number;
+  open_port_count?: number;
+  service_count?: number;
+  version_count?: number;
+  dns_count?: number;
+  error?: string | null;
+  log?: string[];
+  created_at?: string;
+  updated_at?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  report_url?: string | null;
+}
+
+export interface NmapScannerHealth {
+  installed: boolean;
+  path?: string | null;
+  version?: string | null;
+  dispatch?: string;
+  timeout?: number;
+  private_targets_allowed?: boolean;
+}
+
+export interface NmapHealthResponse {
+  ok: boolean;
+  nmap?: NmapScannerHealth;
+}
+
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
 function apiUrl(path: string): string {
@@ -146,6 +195,53 @@ export async function fetchScanReport(id: string): Promise<string> {
 
 export async function scannerHealth(): Promise<ScannerHealth> {
   return (await requestJson(apiUrl('/api/v1/health'))) as ScannerHealth;
+}
+
+/* ------------------------------- Nmap -------------------------------- */
+
+function unwrapNmap(data: unknown): NmapScanStatus {
+  const payload = (data ?? {}) as { data?: NmapScanStatus };
+  return payload.data ?? (data as NmapScanStatus);
+}
+
+export async function startNmapScan(payload: StartNmapScanPayload): Promise<NmapScanStatus> {
+  const data = await requestJson(apiUrl('/api/v1/nmap/scans'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return unwrapNmap(data);
+}
+
+export async function getNmapScan(id: string): Promise<NmapScanStatus> {
+  const data = await requestJson(apiUrl(`/api/v1/nmap/scans/${encodeURIComponent(id)}`));
+  return unwrapNmap(data);
+}
+
+export async function fetchNmapReport(id: string): Promise<string> {
+  const response = await fetch(apiUrl(`/api/v1/nmap/scans/${encodeURIComponent(id)}/report`), {
+    headers: { Accept: 'application/xml,text/xml' },
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    let data: unknown = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+    }
+    throw new Error(errorMessage(data, `Could not load the Nmap report (${response.status}).`));
+  }
+
+  return response.text();
+}
+
+export async function nmapHealth(): Promise<NmapScannerHealth> {
+  const data = (await requestJson(apiUrl('/api/v1/nmap/health'))) as NmapHealthResponse;
+  return data.nmap ?? (data as unknown as NmapScannerHealth);
 }
 
 export function sleep(ms: number): Promise<void> {
