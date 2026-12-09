@@ -27,6 +27,7 @@ docs
 /backend/storage/app/zap-runs/
 /backend/storage/app/zap-help/
 /backend/storage/app/zap-test-*
+/backend/storage/app/nmap-runs/
 
 # --- Frontend (React / Vite) ---
 /frontend/node_modules/

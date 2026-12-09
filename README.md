@@ -4,10 +4,10 @@ GAUGE is an AI-assisted security assessment platform for the RM Woodworks ERP in
 
 The repository is a monorepo with two applications:
 
-- `backend/` — Laravel REST API (PHP) + server-side OWASP ZAP scanning.
+- `backend/` — Laravel REST API (PHP) + server-side OWASP ZAP and Nmap scanning.
 - `frontend/` — React single-page application (Vite + TypeScript).
 
-> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend exposes API endpoints and runs server-side OWASP ZAP scans.
+> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend exposes API endpoints and runs server-side OWASP ZAP and Nmap scans.
 
 ---
 
@@ -171,9 +171,9 @@ npm run build    # tsc + vite build
 npm test         # vitest
 ```
 
-## Running the backend (OWASP ZAP live scanning)
+## Running the backend (OWASP ZAP + Nmap live scanning)
 
-The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No database is required for scanning: jobs are **file-backed** under `backend/storage/app/scans/{id}` (`request.json`, `status.json`, `report.json`, `zap.log`). Scanning runs **server-side**; the browser never runs ZAP.
+The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No database is required for scanning: jobs are **file-backed** under `backend/storage/app/scans/{id}` (`request.json`, `status.json`, and either ZAP's `report.json` / `zap.log` or Nmap's `report.xml` / `nmap.log`). Scanning runs **server-side**; the browser never runs ZAP or Nmap.
 
 ### Prerequisites
 
@@ -189,6 +189,8 @@ The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No da
    ```
    Or set `ZAP_PATH` to an existing `zap.bat` / `zap.sh`, a ZAP home directory, or a command on `PATH`.
    `backend/tools/`, generated scans, and per-scan ZAP homes are git-ignored.
+
+4. **Nmap.** Live Nmap scanning uses host/port discovery only. Install Nmap and make `nmap` / `nmap.exe` available on `PATH`, or set `NMAP_PATH` to the executable. On Windows, some scan types need Npcap or elevated privileges; the default scan is unprivileged. Manual **Import Nmap XML** still works when Nmap is not installed.
 
 ### Backend setup
 
@@ -212,7 +214,10 @@ php artisan serve                  # http://127.0.0.1:8000
 | `ZAP_ALLOW_PRIVATE` | `false` | Allow loopback / private / reserved targets (development only) |
 | `ZAP_ALLOW_ACTIVE` | `false` | Enable **Full** (active) scans; baseline scans are spider + passive only |
 | `ZAP_KEEP_HOME` | `false` | Keep per-scan ZAP home directories under `backend/storage/app/zap-runs` |
-| `SCAN_DISPATCH` | `background` | `background` starts `php artisan zap:scan {id}`; `sync` runs inline (tests) |
+| `NMAP_PATH` | auto-detect `nmap` / `nmap.exe` | Nmap executable |
+| `NMAP_TIMEOUT` | `300` | Nmap process timeout in seconds |
+| `NMAP_MAX_LOG_LINES` | `300` | Maximum Nmap log lines kept in the status file |
+| `SCAN_DISPATCH` | `background` | `background` starts `php artisan zap:scan {id}` or `nmap:scan {id}`; `sync` runs inline (tests) |
 | `SCAN_DISK` | `scans` | Laravel disk holding scan files |
 | `FRONTEND_URL` | `http://localhost:5173` | Extra CORS origin |
 | `VITE_API_BASE_URL` (frontend) | _empty_ | API origin; empty uses the Vite `/api` proxy |
@@ -224,6 +229,7 @@ php artisan serve                  # http://127.0.0.1:8000
 3. Select the assessment in the sidebar, open **Scanners → OWASP ZAP → Run scan**.
 4. Pick an existing target (URL is prefilled) or enter a URL, choose **Baseline** (spider + passive; recommended) or **Full** (active scanning; only when `ZAP_ALLOW_ACTIVE=true`, and only with explicit authorization), confirm authorization, and run.
 5. Progress, live ZAP logs, and alert/risk counts are shown. When ZAP returns its **traditional JSON** report, it is fed straight into the existing `importZap` workflow: findings are created as **Pending**, evidence/solution/reference are preserved, re-imports de-duplicate on `pluginid + endpoint`, and the raw report is kept. Human verification (Confirmed / Rejected, reject note, remediation notes) is unchanged. **AI remains advisory** and never changes status or score. A scan that completes with **no alerts** simply reports nothing to import.
+6. **Nmap:** open **Scanners → Nmap → Run scan**, confirm authorization, and run against an in-scope host. The server derives one host from the authorized HTTP(S) URL and runs `nmap -oX report.xml -- <host>` as a single argv entry (no active/intrusive options, no scripts). Progress and logs are shown; a completed scan imports its raw XML through `previewNmap` / `importNmap`, creating recon plus optional **Informational Pending** findings from open ports. An empty completed scan reports no results. Cancelling the dialog stops frontend polling only; it does not cancel the server-side scan.
 
 ### API
 
@@ -232,8 +238,13 @@ GET  /api/v1/health
 POST /api/v1/scans            { url, profile?, assessment_id?, target_id?, target?, confirm_authorized, confirm_active? }
 GET  /api/v1/scans/{id}
 GET  /api/v1/scans/{id}/report   → ZAP traditional JSON (frontend `importZap` input)
+
+GET  /api/v1/nmap/health         → Nmap availability/version
+POST /api/v1/nmap/scans          { url, assessment_id?, target_id?, target?, confirm_authorized }
+GET  /api/v1/nmap/scans/{id}
+GET  /api/v1/nmap/scans/{id}/report   → raw Nmap XML (frontend `importNmap` input)
 ```
-`POST /api/v1/scans` returns `202` immediately; poll `GET /api/v1/scans/{id}` until `status` is `completed` or `failed`. `profile: "full"` requires `ZAP_ALLOW_ACTIVE=true`. A single scan runs at a time per backend; each scan uses its own ZAP home and port and leaves any ZAP instance you already had open untouched.
+`POST /api/v1/scans` and `POST /api/v1/nmap/scans` return `202` immediately; poll the matching `GET /{id}` until `status` is `completed` or `failed`. ZAP `profile: "full"` requires `ZAP_ALLOW_ACTIVE=true`; Nmap has no active/intrusive profile. A single ZAP scan and a single Nmap scan can each run at a time per backend; each ZAP scan uses its own ZAP home and port and leaves any ZAP instance you already had open untouched. Nmap XML is validated before `report_available` becomes true, so a timeout or partial file is never imported.
 
 ### Backend tests + style
 
