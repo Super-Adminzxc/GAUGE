@@ -58,7 +58,7 @@ class NmapScanner
 
             $url = (string) ($request['url'] ?? '');
             $host = $this->hostFromUrl($url);
-            $timeout = max(30, (int) config('scanner.nmap.timeout', 300));
+            $timeout = max(1, (int) config('scanner.nmap.timeout', 300));
 
             $this->store->update($id, [
                 'status' => 'running',
@@ -100,7 +100,7 @@ class NmapScanner
 
             $counts = $this->analyzeReport($report);
 
-            if (! $successful && $counts['host_count'] === 0) {
+            if (! $successful) {
                 throw new RuntimeException('Nmap did not complete successfully.');
             }
 
@@ -167,7 +167,7 @@ class NmapScanner
             'path' => $path,
             'version' => $path !== null ? $this->version($path) : null,
             'dispatch' => (string) config('scanner.dispatch', 'background'),
-            'timeout' => max(30, (int) config('scanner.nmap.timeout', 300)),
+            'timeout' => max(1, (int) config('scanner.nmap.timeout', 300)),
             'private_targets_allowed' => (bool) config('scanner.zap.allow_private_targets', false),
         ];
     }

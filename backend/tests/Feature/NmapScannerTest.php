@@ -6,6 +6,8 @@ use App\Services\Scanning\NmapScanner;
 use App\Services\Scanning\NmapScanStore;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class NmapScannerTest extends TestCase
@@ -69,6 +71,7 @@ XML;
         $this->assertSame(1, $status['dns_count']);
         $this->assertSame($fixture, $this->store->reportXml($id));
         $this->assertTrue($this->store->disk()->exists($id.'/nmap.log'));
+        $this->assertDirectoryDoesNotExist(storage_path('app/nmap-runs/'.$id));
     }
 
     #[Test]
@@ -174,6 +177,140 @@ XML;
         $this->assertStringContainsString('not installed', (string) $status['error']);
     }
 
+    #[Test]
+    public function it_fails_when_nmap_exits_nonzero_even_with_a_valid_report(): void
+    {
+        $fixture = '<nmaprun><host><address addr="93.184.216.34" addrtype="ipv4"/></host></nmaprun>';
+        $scanner = $this->fakeScanner($fixture, false);
+        $id = $this->job('https://example.com');
+
+        $this->assertFalse($scanner->run($id));
+
+        $status = $this->store->status($id);
+        $this->assertNotNull($status);
+        $this->assertSame('failed', $status['status']);
+        $this->assertFalse($status['report_available']);
+        $this->assertNull($this->store->reportXml($id));
+        $this->assertStringContainsString('did not complete', (string) $status['error']);
+    }
+
+    #[Test]
+    public function it_fails_and_cleans_up_when_nmap_times_out(): void
+    {
+        $scanner = new class($this->store) extends NmapScanner
+        {
+            public function __construct(NmapScanStore $store)
+            {
+                parent::__construct($store);
+            }
+
+            protected function executeNmap(array $arguments, int $timeout, string $id): bool
+            {
+                // Nmap may write a partial report before it is killed.
+                file_put_contents($arguments[2], '<nmaprun><host>');
+
+                throw new ProcessTimedOutException(new Process(['nmap']), ProcessTimedOutException::TYPE_GENERAL);
+            }
+        };
+
+        $id = $this->job('https://example.com');
+
+        $this->assertFalse($scanner->run($id));
+
+        $status = $this->store->status($id);
+        $this->assertNotNull($status);
+        $this->assertSame('failed', $status['status']);
+        $this->assertFalse($status['report_available']);
+        $this->assertNull($this->store->reportXml($id));
+        $this->assertStringContainsString('timeout', strtolower((string) $status['error']));
+        $this->assertDirectoryDoesNotExist(storage_path('app/nmap-runs/'.$id));
+    }
+
+    #[Test]
+    public function it_refuses_to_start_while_another_scan_holds_the_lock(): void
+    {
+        $lockPath = storage_path('app/scans/.nmap.lock');
+
+        if (! is_dir(dirname($lockPath))) {
+            mkdir(dirname($lockPath), 0777, true);
+        }
+
+        $lock = fopen($lockPath, 'c');
+        $this->assertIsResource($lock);
+        $this->assertTrue(flock($lock, LOCK_EX | LOCK_NB));
+
+        try {
+            $scanner = $this->fakeScanner('<nmaprun></nmaprun>');
+            $id = $this->job('https://example.com');
+
+            $this->assertFalse($scanner->run($id));
+            $this->assertSame([], $scanner->captured);
+
+            $status = $this->store->status($id);
+            $this->assertNotNull($status);
+            $this->assertSame('failed', $status['status']);
+            $this->assertSame('Another scan is already running.', $status['message']);
+            $this->assertStringContainsString('Another scan is already running', (string) $status['error']);
+            $this->assertNull($this->store->reportXml($id));
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    #[Test]
+    public function it_scans_only_the_host_derived_from_the_url(): void
+    {
+        $scanner = $this->fakeScanner('<nmaprun></nmaprun>');
+
+        $this->assertTrue($scanner->run($this->job('https://Example.COM./some/path?x=1#frag')));
+        $this->assertSame('example.com', $scanner->captured[4]);
+        $this->assertCount(5, $scanner->captured);
+
+        $this->assertTrue($scanner->run($this->job('https://[2001:db8::1]/')));
+        $this->assertSame('2001:db8::1', $scanner->captured[4]);
+    }
+
+    #[Test]
+    public function it_counts_a_host_without_any_ports(): void
+    {
+        $fixture = '<nmaprun><host><address addr="93.184.216.34" addrtype="ipv4"/><hostname name="example.com"/></host></nmaprun>';
+        $scanner = $this->fakeScanner($fixture);
+        $id = $this->job('https://example.com');
+
+        $this->assertTrue($scanner->run($id));
+
+        $status = $this->store->status($id);
+        $this->assertNotNull($status);
+        $this->assertSame('completed', $status['status']);
+        $this->assertSame(1, $status['host_count']);
+        $this->assertSame(0, $status['port_count']);
+        $this->assertSame(0, $status['open_port_count']);
+        $this->assertSame(1, $status['dns_count']);
+        $this->assertTrue($status['report_available']);
+    }
+
+    #[Test]
+    public function it_reports_the_configured_timeout_without_a_hidden_floor(): void
+    {
+        config(['scanner.nmap.timeout' => 5]);
+
+        $scanner = new class($this->store) extends NmapScanner
+        {
+            public function __construct(NmapScanStore $store)
+            {
+                parent::__construct($store);
+            }
+
+            public function resolveExecutable(): ?string
+            {
+                return null;
+            }
+        };
+
+        $this->assertSame(5, $scanner->health()['timeout']);
+    }
+
     private function job(string $url): string
     {
         return $this->store->create([
@@ -184,14 +321,14 @@ XML;
         ])['id'];
     }
 
-    private function fakeScanner(string $fixture): NmapScanner
+    private function fakeScanner(string $fixture, bool $successful = true): NmapScanner
     {
-        return new class($this->store, $fixture) extends NmapScanner
+        return new class($this->store, $fixture, $successful) extends NmapScanner
         {
             /** @var list<string> */
             public array $captured = [];
 
-            public function __construct(NmapScanStore $store, private readonly string $fixture)
+            public function __construct(NmapScanStore $store, private readonly string $fixture, private readonly bool $successful)
             {
                 parent::__construct($store);
             }
@@ -201,7 +338,7 @@ XML;
                 $this->captured = $arguments;
                 file_put_contents($arguments[2], $this->fixture);
 
-                return true;
+                return $this->successful;
             }
         };
     }

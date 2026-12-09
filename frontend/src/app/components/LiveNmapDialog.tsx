@@ -222,6 +222,14 @@ export function LiveNmapDialog({ assessment, targets, canMutate, previewNmap, im
     }
   }
 
+  function runAnotherScan() {
+    setScan(null);
+    setPreview(null);
+    setReportText(null);
+    setError(null);
+    setPhase('setup');
+  }
+
   const progress = clampProgress(scan?.progress ?? 0);
   const logLines = (scan?.log ?? []).slice(-14);
   const running = phase === 'running';
@@ -343,7 +351,7 @@ export function LiveNmapDialog({ assessment, targets, canMutate, previewNmap, im
             </button>
           ) : null}
           {phase === 'done' && !preview ? (
-            <button type="button" className="btn btn-outlined" onClick={() => setPhase('setup')}>
+            <button type="button" className="btn btn-outlined" onClick={runAnotherScan}>
               Run another scan
             </button>
           ) : null}

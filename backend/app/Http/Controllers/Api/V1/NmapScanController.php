@@ -46,6 +46,7 @@ class NmapScanController extends Controller
             'target_id' => $data['target_id'] ?? null,
             'target_name' => $target['name'] ?? null,
             'target' => $target,
+            'confirm_authorized' => (bool) $data['confirm_authorized'],
             'requested_at' => now()->toIso8601String(),
         ]);
 
@@ -87,6 +88,10 @@ class NmapScanController extends Controller
 
         if ($status === null) {
             return response()->json(['message' => 'Scan not found.'], 404);
+        }
+
+        if (($status['status'] ?? null) !== 'completed' || ($status['report_available'] ?? false) !== true) {
+            return response()->json(['message' => 'The scan report is not ready.'], 409);
         }
 
         $report = $this->scans->reportXml($id);

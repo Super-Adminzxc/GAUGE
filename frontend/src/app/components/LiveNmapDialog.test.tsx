@@ -147,5 +147,11 @@ describe('LiveNmapDialog', () => {
 
     await waitFor(() => expect(screen.getByText(/no hosts or ports were reported/i)).toBeTruthy());
     expect(fetchNmapReport).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run another scan' }));
+
+    expect(screen.queryByText('Scan complete')).toBeNull();
+    expect(screen.queryByText(/no hosts or ports were reported/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Run scan' })).toBeTruthy();
   });
 });

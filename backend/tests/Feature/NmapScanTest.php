@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 use Tests\TestCase;
 
 class NmapScanTest extends TestCase
@@ -91,6 +92,35 @@ class NmapScanTest extends TestCase
         $id = $response->json('data.id');
         $this->assertNotNull($this->store()->request($id));
         $this->assertNotNull($this->store()->status($id));
+        $storedRequest = $this->store()->request($id);
+        $this->assertNotNull($storedRequest);
+        $this->assertTrue($storedRequest['confirm_authorized']);
+    }
+
+    #[Test]
+    public function it_marks_the_scan_failed_when_the_dispatcher_cannot_start(): void
+    {
+        $this->mock(ScanScopeValidator::class, fn ($mock) => $mock->shouldReceive('validate')->once());
+
+        $id = null;
+        $dispatcher = $this->mock(NmapScanDispatcher::class);
+        $dispatcher->shouldReceive('dispatch')->once()->andReturnUsing(function (string $scanId) use (&$id): void {
+            $id = $scanId;
+
+            throw new RuntimeException('Worker could not start.');
+        });
+
+        $response = $this->postJson('/api/v1/nmap/scans', $this->payload());
+
+        $response->assertStatus(500)
+            ->assertJsonPath('message', 'Could not start the scan worker.');
+
+        $this->assertNotNull($id);
+        $status = $this->store()->status($id);
+        $this->assertNotNull($status);
+        $this->assertSame('failed', $status['status']);
+        $this->assertSame('Could not start the scan worker.', $status['message']);
+        $this->assertNotNull($status['finished_at']);
     }
 
     #[Test]
@@ -106,6 +136,10 @@ class NmapScanTest extends TestCase
 
         $report = '<nmaprun><host><address addr="93.184.216.34" addrtype="ipv4"/></host></nmaprun>';
         $this->store()->writeReportXml($id, $report);
+
+        // A report file alone is not enough: the scan must be completed.
+        $this->getJson("/api/v1/nmap/scans/{$id}/report")->assertStatus(409);
+
         $this->store()->update($id, ['report_available' => true, 'status' => 'completed']);
 
         $this->getJson("/api/v1/nmap/scans/{$id}")
