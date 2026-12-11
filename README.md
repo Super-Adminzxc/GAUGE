@@ -7,7 +7,7 @@ The repository is a monorepo with two applications:
 - `backend/` — Laravel REST API (PHP) + server-side OWASP ZAP and Nmap scanning.
 - `frontend/` — React single-page application (Vite + TypeScript).
 
-> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend exposes API endpoints and runs server-side OWASP ZAP and Nmap scans.
+> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend exposes API endpoints and runs server-side OWASP ZAP and Nmap scans. **Burp Suite** and **Nuclei** are designed and documented (see [Planned scanners](#planned-scanners-burp-suite--nuclei)) but are **not implemented in code yet**.
 
 ---
 
@@ -20,6 +20,8 @@ The repository is a monorepo with two applications:
 | Database | MySQL | Targets, scans, findings, AI analysis, verifications, reports |
 | Tool 1 | Nmap | Host, port, and service discovery |
 | Tool 2 | OWASP ZAP | Web application scanning / ZAP JSON import |
+| Tool 3 (planned) | Burp Suite Professional | REST API scanning / Burp XML import |
+| Tool 4 (planned) | Nuclei | Safe template scanning / Nuclei JSONL import |
 | AI | Gemini API (server-side) | Interpretation, remediation, risk prioritization |
 | Deployment | Docker / Render | Hosting and demo environment |
 
@@ -61,6 +63,7 @@ src/
 │   └── parsers.ts             # ZAP JSON + Nmap XML parsers (native JSON.parse/DOMParser)
 ├── lib/
 │   ├── ai.ts                  # Optional AI assessor (interpretation + remediation)
+│   ├── scannerApi.ts          # Typed client for /api/v1 ZAP + Nmap scan endpoints
 │   ├── scoring.ts             # Score = 100 − weights of Confirmed (not Fixed) findings
 │   └── time.ts                # Local date/time helpers
 ├── app/
@@ -68,7 +71,7 @@ src/
 │   ├── Sidebar.tsx            # Flat nav + assessment selector
 │   ├── TopBar.tsx             # Search, notifications, demo role switcher
 │   ├── routeMeta.ts           # Route title/breadcrumb metadata
-│   ├── components/            # PageHeader, DataTable, FilterBar, badges, dialogs, …
+│   ├── components/            # PageHeader, DataTable, FilterBar, badges, dialogs, LiveScanDialog, LiveNmapDialog, …
 │   └── pages/                 # Overview, Assessments, Scanners, Findings, Verification, Reports, Settings
 ├── components/                # Logo, PostureGauge + landing-page components
 ├── pages/                     # Landing + Login (static previews)
@@ -81,7 +84,7 @@ The in-app menu is a single flat list: **Overview, Assessments, Scanners, Findin
 
 - **Overview** — first-run checklist, posture gauge (the only dial), counters, severity/status/source breakdown, real score history (with table views), recent findings and activity.
 - **Assessments** — create/edit/delete assessments; the detail page holds tabs for **Summary, Scope, Recon, Scans, Checklists, Findings, Reports**.
-- **Scanners** — the home for **OWASP ZAP** and **Nmap**: import (drag-and-drop or file picker, with a preview + confirm step), scan history, preserved raw output.
+- **Scanners** — the home for **OWASP ZAP** and **Nmap**: import (drag-and-drop or file picker, with a preview + confirm step), scan history, preserved raw output. Burp Suite and Nuclei are planned additions to the same two-column tool grid (they render in the next row, after ZAP and Nmap).
 - **Findings** — filters/search/sort (persisted in the URL), two-column detail, human verdict, AI slot (always "not verified"), remediation for confirmed findings, manual "Add finding".
 - **Verification** — one-at-a-time pending queue with skip/undo.
 - **Reports** — 11-section picker, confirmed/pending/rejected separation, print to PDF, download JSON.
@@ -119,7 +122,7 @@ All old `/app/*` routes redirect to their new home; unknown `/app/*` routes show
 
 ## Repository layer
 
-Because there is no backend yet, the frontend talks to a small repository (`src/data/repository.ts`) behind a clean async interface shaped to match the planned `/api/v1/*` endpoints:
+Because the workspace persists in the browser today, the frontend talks to a small repository (`src/data/repository.ts`) behind a clean async interface shaped to match the planned `/api/v1/*` endpoints:
 
 ```text
 POST   /api/v1/scans/import/zap   → import ZAP JSON
@@ -136,6 +139,40 @@ It is backed by `localStorage` today; swapping it for real HTTP calls should not
 
 - **OWASP ZAP** — traditional JSON (`site[].alerts[]`). `riskcode` 3/2/1/0 maps to High/Medium/Low/Informational (ZAP has no Critical). One finding per alert, evidence built from instances, ZAP `confidencedesc`, `reference` and `solution` preserved (the solution is the scanner's, not AI). Re-imports de-duplicate on `pluginid + endpoint` within an assessment.
 - **Nmap** — XML (`-oX`): hosts, hostnames, ports, services. Fills the Recon tabs (Hosts, Ports & Services, DNS). Optional "create informational findings from open ports and exposed versions" (off by default).
+- **Burp Suite** *(planned)* — XML export (`<issues><issue>…`). Severities `High`/`Medium`/`Low`/`Information` map to GAUGE severities; request/response evidence is truncated and base64-decoded only when flagged. De-duplicates on `source + type + host + path`, and always creates **Pending** findings.
+- **Nuclei** *(planned)* — JSONL (one JSON result per line, e.g. `nuclei -u <authorized URL> -jsonl -o report.jsonl`). Results map to Pending findings and preserve the raw JSONL on the scan.
+
+### Planned scanners (Burp Suite + Nuclei)
+
+These two scanners follow the same architecture, safety model, persistence, and API style as ZAP and Nmap, but **only their implementation guides exist today** — no backend routes, frontend cards, parsers, or env vars are implemented yet. The guides are the source of truth for implementing them:
+
+| Scanner | Guide | Import | Live scanning |
+|---|---|---|---|
+| Burp Suite Professional | [`BURP-DEV-SYSTEM-GUIDE.md`](BURP-DEV-SYSTEM-GUIDE.md) | Manual Burp XML (always available) | Burp Professional REST API (`BURP_API_URL` + server-side `BURP_API_KEY`) |
+| Nuclei | [`NUCLEI-DEV-SYSTEM-GUIDE.md`](NUCLEI-DEV-SYSTEM-GUIDE.md) | Nuclei JSONL (always available) | Local `nuclei` CLI / `NUCLEI_PATH` |
+
+Both are intended to appear as a **second row** in the Scanners tool grid, in the order **OWASP ZAP, Nmap, Burp Suite, Nuclei**. The existing cards, routes, settings, and tests must not be modified or reused in incompatible ways.
+
+#### Burp Suite (planned)
+
+- **Burp Suite Professional is required for live scanning.** Community Edition has no REST API and cannot run automated scans. GAUGE never bundles, launches, or licenses Burp.
+- Live mode talks to an already-running Burp Professional instance with **Settings → Suite → REST API** enabled. The API key stays server-side (`BURP_API_KEY`) and is never returned to the browser.
+- Only two allow-listed profiles: `crawl` (named configuration **Crawl only**, the safe default) and `audit` (**Audit checks - light active**). `audit` requires both `BURP_ALLOW_ACTIVE=true` and an explicit active-scan confirmation; arbitrary configuration names or blobs are rejected.
+- Collaborator, proxies, credentials, custom headers, and extra URLs are never accepted. Private targets stay blocked unless `BURP_ALLOW_PRIVATE=true`.
+- Planned backend artifacts: `request.json`, `status.json`, `report.xml`, `burp.log` under `backend/storage/app/scans/{id}`.
+- Planned routes: `GET /api/v1/burp/health`, `POST /api/v1/burp/scans`, `GET /api/v1/burp/scans/{id}`, `GET /api/v1/burp/scans/{id}/report`.
+- Planned env vars: `BURP_API_URL`, `BURP_API_KEY`, `BURP_CRAWL_CONFIGURATION`, `BURP_AUDIT_CONFIGURATION`, `BURP_SCAN_TIMEOUT`, `BURP_POLL_INTERVAL`, `BURP_MAX_LOG_LINES`, `BURP_ALLOW_PRIVATE`, `BURP_ALLOW_ACTIVE`.
+
+#### Nuclei (planned)
+
+- Non-DAST only: the fixed template tag allow-list is `cve,exposure,misconfig,tech`. No `-dast`, `-fuzz`, `-headless`, `-code`, `-file`, brute-force/default-login templates, OAST/Interactsh, or redirects.
+- Nuclei sends real requests, so it requires explicit authorization and the same server-side scope validation as ZAP and Nmap. It is not a passive scanner.
+- Only the single authorized URL is scanned, with bounded timeout, rate limit, retries, and output size. Private targets stay blocked unless `NUCLEI_ALLOW_PRIVATE=true`.
+- Planned backend artifacts: `request.json`, `status.json`, `report.jsonl`, `nuclei.log` under `backend/storage/app/scans/{id}`.
+- Planned routes: `GET /api/v1/nuclei/health`, `POST /api/v1/nuclei/scans`, `GET /api/v1/nuclei/scans/{id}`, `GET /api/v1/nuclei/scans/{id}/report`.
+- Planned env vars: `NUCLEI_PATH`, `NUCLEI_TIMEOUT`, `NUCLEI_MAX_LOG_LINES`, `NUCLEI_TEMPLATES`, `NUCLEI_ALLOW_PRIVATE`.
+
+Both scanners create **Pending** findings only; human verification, scoring, and AI advisory behavior stay unchanged.
 
 ### AI assessor (optional)
 
@@ -191,6 +228,8 @@ The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No da
    `backend/tools/`, generated scans, and per-scan ZAP homes are git-ignored.
 
 4. **Nmap.** Live Nmap scanning uses host/port discovery only. Install Nmap and make `nmap` / `nmap.exe` available on `PATH`, or set `NMAP_PATH` to the executable. On Windows, some scan types need Npcap or elevated privileges; the default scan is unprivileged. Manual **Import Nmap XML** still works when Nmap is not installed.
+
+> Burp Suite Professional (REST API) and Nuclei (local CLI) are **planned** additions. Their prerequisites, env vars, routes, and artifact layout are documented in [Planned scanners](#planned-scanners-burp-suite--nuclei); no code or configuration for them exists yet.
 
 ### Backend setup
 
@@ -258,5 +297,6 @@ vendor/bin/pint --dirty --format agent
 
 ## Notes
 
+- Scanner design guides live at the repository root: `NMAP-DEV-SYSTEM-GUIDE.md`, `BURP-DEV-SYSTEM-GUIDE.md`, and `NUCLEI-DEV-SYSTEM-GUIDE.md`. They describe intended behavior and safety rules; only the ZAP and Nmap implementations exist today, while Burp Suite and Nuclei are documented plans.
 - `docs/` currently matches a line in `.gitignore`, so it is not tracked. Remove that line if the proposal and project notes should be committed.
 - Only scan the deployed RM Woodworks URL and assets explicitly authorized by the system owner. The GitHub repository URL is not an authorization to scan.
