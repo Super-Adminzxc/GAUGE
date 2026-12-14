@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['checklist_id', 'label', 'status', 'note', 'position', 'updated_by'])]
+#[Fillable(['checklist_id', 'client_id', 'label', 'status', 'note', 'position', 'updated_by'])]
 class ChecklistItem extends Model
 {
     /** @use HasFactory<ChecklistItemFactory> */

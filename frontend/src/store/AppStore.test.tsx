@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { SessionProvider } from '../auth/SessionContext';
 import type { AuthSession } from '../auth/types';
 import { AppStoreProvider, useAppStore } from './AppStore';
 import { repository } from '../data/repository';
+
+vi.mock('../data/repository', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../data/repository')>();
+  const { createMemoryRepository } = await import('../test/memoryRepository');
+
+  return { ...actual, repository: createMemoryRepository() };
+});
 
 const ADMIN_PERMISSIONS = [
   'workspace.view',

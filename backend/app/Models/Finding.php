@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use InvalidArgumentException;
 
-#[Fillable(['workspace_id', 'assessment_id', 'scan_id', 'target_id', 'reference', 'title', 'severity', 'status', 'source', 'source_key', 'endpoint', 'method', 'url', 'param', 'description', 'confidence', 'evidence', 'reference_text', 'impact', 'suggested_fix', 'plugin_id', 'cwe_id', 'cvss_score', 'found_at', 'created_by', 'verified_by', 'verified_at', 'verdict_note'])]
+#[Fillable(['workspace_id', 'assessment_id', 'client_id', 'scan_id', 'target_id', 'reference', 'title', 'severity', 'status', 'source', 'source_key', 'endpoint', 'method', 'url', 'param', 'description', 'confidence', 'evidence', 'reference_text', 'impact', 'suggested_fix', 'ai_text', 'plugin_id', 'cwe_id', 'cvss_score', 'found_at', 'created_by', 'verified_by', 'verified_at', 'verdict_note'])]
 class Finding extends Model
 {
     /** @use HasFactory<FindingFactory> */

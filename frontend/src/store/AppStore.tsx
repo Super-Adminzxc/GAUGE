@@ -171,6 +171,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const deletedRef = useRef<Workspace | null>(null);
+  const skipNextSaveRef = useRef(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -181,6 +182,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         workspaceRef.current = ws;
         setWorkspace(ws);
         setSelectedAssessmentId(ws.assessments[0]?.id ?? null);
+        skipNextSaveRef.current = true;
         setLoading(false);
       })
       .catch(() => {
@@ -195,7 +197,16 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (loading) return;
-    repository.saveWorkspace(workspace).catch(() => {});
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    void repository
+      .saveWorkspace(workspace)
+      .then(() => setError(null))
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Could not save changes to the server.');
+      });
   }, [workspace, loading]);
 
   /** Apply a mutation against the freshest workspace (avoids stale closures). */

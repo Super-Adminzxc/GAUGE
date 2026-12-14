@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['workspace_id', 'reference', 'name', 'status', 'lead_user_id', 'period_start', 'period_end', 'created_by'])]
+#[Fillable(['workspace_id', 'client_id', 'reference', 'name', 'status', 'lead_user_id', 'assessor_name', 'period_start', 'period_end', 'dates_label', 'created_by'])]
 class Assessment extends Model
 {
     /** @use HasFactory<AssessmentFactory> */

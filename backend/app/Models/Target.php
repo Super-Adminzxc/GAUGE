@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use InvalidArgumentException;
 
-#[Fillable(['workspace_id', 'assessment_id', 'name', 'url', 'domain', 'authorization_reference', 'authorization_status', 'authorized_ports', 'is_primary', 'valid_from', 'valid_until', 'created_by'])]
+#[Fillable(['workspace_id', 'assessment_id', 'client_id', 'name', 'url', 'domain', 'authorization_reference', 'authorization_status', 'authorized_ports', 'is_primary', 'valid_from', 'valid_until', 'created_by'])]
 class Target extends Model
 {
     /** @use HasFactory<TargetFactory> */

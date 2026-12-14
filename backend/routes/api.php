@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Auth\InvitationController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\NmapScanController;
 use App\Http\Controllers\Api\V1\ScanController;
+use App\Http\Controllers\Api\V1\WorkspaceDataController;
 use App\Http\Controllers\Api\V1\WorkspaceInvitationController;
 use App\Http\Controllers\Api\V1\WorkspaceMemberController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,14 @@ Route::prefix('v1')->group(function (): void {
     });
 
     Route::middleware(['auth:sanctum', 'active', 'workspace.resolve'])->group(function (): void {
+        Route::get('/workspace-data', [WorkspaceDataController::class, 'show'])
+            ->middleware('permission:workspace.view')
+            ->name('workspace-data.show');
+
+        Route::put('/workspace-data', [WorkspaceDataController::class, 'update'])
+            ->middleware('permission:workspace.view')
+            ->name('workspace-data.update');
+
         Route::get('/health', [ScanController::class, 'health'])
             ->middleware('permission:scans.view');
 

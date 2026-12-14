@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use InvalidArgumentException;
 
-#[Fillable(['assessment_id', 'score', 'reason', 'trigger_finding_id', 'recorded_by', 'recorded_at'])]
+#[Fillable(['assessment_id', 'client_id', 'score', 'reason', 'trigger_finding_id', 'recorded_by', 'recorded_at'])]
 class ScoreSnapshot extends Model
 {
     /** @use HasFactory<ScoreSnapshotFactory> */

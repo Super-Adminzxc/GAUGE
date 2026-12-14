@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['assessment_id', 'scan_id', 'kind', 'host', 'port', 'protocol', 'state', 'service', 'product', 'version', 'value', 'source', 'collected_at'])]
+#[Fillable(['assessment_id', 'client_id', 'scan_id', 'kind', 'host', 'port', 'protocol', 'state', 'service', 'product', 'version', 'value', 'source', 'collected_at'])]
 class ReconEntry extends Model
 {
     /** @use HasFactory<ReconEntryFactory> */

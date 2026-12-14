@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['assessment_id', 'name', 'created_by'])]
+#[Fillable(['assessment_id', 'client_id', 'name', 'created_by'])]
 class Checklist extends Model
 {
     /** @use HasFactory<ChecklistFactory> */

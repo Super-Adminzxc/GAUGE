@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use InvalidArgumentException;
 
-#[Fillable(['workspace_id', 'assessment_id', 'target_id', 'initiated_by', 'tool', 'profile', 'origin', 'status', 'source_file', 'started_at', 'finished_at', 'duration_ms', 'alert_count', 'finding_count', 'host_count', 'open_port_count', 'error_message', 'request_payload', 'authorization_confirmed_at', 'authorization_confirmed_by'])]
+#[Fillable(['workspace_id', 'assessment_id', 'client_id', 'target_id', 'target_name', 'initiated_by', 'tool', 'profile', 'origin', 'status', 'source_file', 'started_at', 'finished_at', 'duration_ms', 'alert_count', 'finding_count', 'host_count', 'open_port_count', 'error_message', 'request_payload', 'authorization_confirmed_at', 'authorization_confirmed_by'])]
 class Scan extends Model
 {
     /** @use HasFactory<ScanFactory> */
