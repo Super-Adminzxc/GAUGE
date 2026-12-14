@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Enums\MemberStatus;
+use App\Models\Role;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Models\WorkspaceMember;
 use App\Services\Scanning\ScanDispatcher;
 use App\Services\Scanning\ScanScopeValidator;
 use App\Services\Scanning\ScanStore;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -17,12 +22,26 @@ class StartZapScanTest extends TestCase
 {
     use RefreshDatabase;
 
+    private Workspace $workspace;
+
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('scans');
         config(['scanner.scans.disk' => 'scans', 'scanner.zap.allow_active_scan' => false]);
-        Sanctum::actingAs(User::factory()->create());
+        $this->seed(RolePermissionSeeder::class);
+
+        $user = User::factory()->create();
+        $this->workspace = Workspace::factory()->create();
+        $role = Role::query()->where('key', 'assessor')->firstOrFail();
+
+        WorkspaceMember::factory()
+            ->for($this->workspace)
+            ->for($user)
+            ->for($role)
+            ->create(['status' => MemberStatus::Active]);
+
+        Sanctum::actingAs($user);
     }
 
     /** @return array<string, mixed> */
@@ -110,7 +129,11 @@ class StartZapScanTest extends TestCase
         $this->getJson('/api/v1/scans/not-a-scan-id')->assertStatus(404);
 
         $store = $this->store();
-        $job = $store->create(['url' => 'https://example.com', 'profile' => 'baseline']);
+        $job = $store->create([
+            'workspace_id' => $this->workspace->id,
+            'url' => 'https://example.com',
+            'profile' => 'baseline',
+        ]);
         $id = $job['id'];
 
         $this->getJson("/api/v1/scans/{$id}/report")->assertStatus(409);

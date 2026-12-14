@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useSession } from '../auth/SessionContext';
 import { computeScore, scoreBand } from '../lib/scoring';
 import { todayISO, timestampNow } from '../lib/time';
 import { parseNmapReport, parseZapReport, dedupeZapAlerts, type NmapReport, type ZapReport } from '../data/parsers';
@@ -78,7 +79,6 @@ interface AppStoreValue {
   ai: AiStatus;
 
   selectAssessment: (id: string | null) => void;
-  setRole: (role: Role) => void;
   setUserName: (name: string) => void;
   /** Sync the authenticated identity into the local workspace profile (no toast). */
   setIdentity: (name: string, role: Role) => void;
@@ -163,6 +163,7 @@ function appendSnapshot(ws: Workspace, assessmentId: string): Workspace {
 }
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
+  const { hasPermission } = useSession();
   const [workspace, setWorkspace] = useState<Workspace>(() => emptyWorkspace());
   const workspaceRef = useRef<Workspace>(workspace);
   const [selectedAssessmentId, setSelectedAssessmentId] = useState<string | null>(null);
@@ -216,9 +217,29 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const band = scoreBand(score);
   const hasFindings = selectedFindings.length > 0;
   const pendingCount = selectedFindings.filter((f) => f.status === 'Pending').length;
-  const canMutate = role !== 'Viewer';
-  const canMarkFixed = role === 'Assessor' || role === 'Admin';
-  const isAdmin = role === 'Admin';
+  const canMutate = [
+    'assessments.create',
+    'assessments.update',
+    'assessments.delete',
+    'targets.create',
+    'targets.update',
+    'targets.delete',
+    'scans.run',
+    'scans.delete',
+    'recon.import',
+    'recon.delete',
+    'findings.create',
+    'findings.update',
+    'findings.delete',
+    'findings.verify',
+    'findings.remediate',
+    'findings.mark_fixed',
+    'checklists.manage',
+    'reports.generate',
+    'ai.run',
+  ].some((permission) => hasPermission(permission));
+  const canMarkFixed = hasPermission('findings.mark_fixed');
+  const isAdmin = hasPermission('members.update_role');
 
   const toast = (message: string, kind: Toast['kind'] = 'info', action?: Toast['action']) => {
     toastCounter += 1;
@@ -230,8 +251,6 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const dismissToast = (id: number) => setToasts((prev) => prev.filter((t) => t.id !== id));
 
   const selectAssessment = (id: string | null) => setSelectedAssessmentId(id);
-
-  const setRole = (next: Role) => commit((prev) => ({ ...prev, profile: { ...prev.profile, role: next } }));
 
   const setUserName = (name: string) => {
     const trimmed = name.trim();
@@ -544,8 +563,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   /* ------------------------------- verdicts ------------------------------ */
 
   const setVerdict: AppStoreValue['setVerdict'] = (id, status, note) => {
-    if (role === 'Viewer') {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('findings.verify')) {
+      toast('You do not have permission to verify findings.', 'error');
       return false;
     }
     if (status === 'Rejected' && !note?.trim()) {
@@ -571,8 +590,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   };
 
   const addNote: AppStoreValue['addNote'] = (id, note) => {
-    if (role === 'Viewer') {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('findings.update')) {
+      toast('You do not have permission to edit findings.', 'error');
       return false;
     }
     if (!note.trim()) return false;
@@ -584,8 +603,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const resetToPending: AppStoreValue['resetToPending'] = (id) => setVerdict(id, 'Pending');
 
   const setRemediation: AppStoreValue['setRemediation'] = (id, patch) => {
-    if (role === 'Viewer') {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('findings.remediate')) {
+      toast('You do not have permission to manage remediation.', 'error');
       return false;
     }
     if (patch.status === 'Fixed') {
@@ -612,7 +631,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const markFixed: AppStoreValue['markFixed'] = (id, retestNote) => {
     if (!canMarkFixed) {
-      toast('Only an Assessor can mark Fixed.', 'error');
+      toast('You do not have permission to mark findings Fixed.', 'error');
       return false;
     }
     if (!retestNote.trim()) {
@@ -635,8 +654,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   /* ------------------------------ AI assessor ----------------------------- */
 
   const runAiInterpretation: AppStoreValue['runAiInterpretation'] = async (id) => {
-    if (!canMutate) {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('ai.run')) {
+      toast('You do not have permission to run AI analysis.', 'error');
       return false;
     }
     const finding = workspaceRef.current.findings.find((f) => f.id === id);
@@ -667,8 +686,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   };
 
   const runAiRemediation: AppStoreValue['runAiRemediation'] = async (id) => {
-    if (!canMutate) {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('ai.run')) {
+      toast('You do not have permission to run AI analysis.', 'error');
       return false;
     }
     const finding = workspaceRef.current.findings.find((f) => f.id === id);
@@ -733,8 +752,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setChecklistItem: AppStoreValue['setChecklistItem'] = (checklistId, itemId, status, note) => {
-    if (role === 'Viewer') {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('checklists.manage')) {
+      toast('You do not have permission to manage checklists.', 'error');
       return false;
     }
     commit((prev) =>
@@ -810,7 +829,6 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     isAdmin,
     ai: aiStatus(),
     selectAssessment,
-    setRole,
     setUserName,
     setIdentity,
     createAssessment,

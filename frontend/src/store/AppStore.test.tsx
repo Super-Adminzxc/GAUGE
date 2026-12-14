@@ -2,8 +2,76 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
+import { SessionProvider } from '../auth/SessionContext';
+import type { AuthSession } from '../auth/types';
 import { AppStoreProvider, useAppStore } from './AppStore';
 import { repository } from '../data/repository';
+
+const ADMIN_PERMISSIONS = [
+  'workspace.view',
+  'workspace.update',
+  'assessments.view',
+  'assessments.create',
+  'assessments.update',
+  'assessments.delete',
+  'targets.create',
+  'targets.update',
+  'targets.delete',
+  'scans.view',
+  'scans.run',
+  'scans.delete',
+  'recon.import',
+  'findings.view',
+  'findings.create',
+  'findings.update',
+  'findings.delete',
+  'findings.verify',
+  'findings.remediate',
+  'findings.mark_fixed',
+  'ai.run',
+  'checklists.manage',
+  'reports.view',
+  'reports.generate',
+  'data.import',
+  'settings.update',
+];
+
+const VIEWER_PERMISSIONS = [
+  'workspace.view',
+  'assessments.view',
+  'scans.view',
+  'findings.view',
+  'reports.view',
+  'reports.export',
+];
+
+function sessionFor(role: 'admin' | 'viewer'): AuthSession {
+  return {
+    user: {
+      id: `user-${role}`,
+      name: role === 'admin' ? 'Admin User' : 'Viewer User',
+      email: `${role}@gauge.test`,
+      status: 'active',
+      email_verified_at: null,
+      last_login_at: null,
+      created_at: null,
+    },
+    memberships: [
+      {
+        workspace: { id: 'workspace-1', name: 'Test Workspace', slug: 'test' },
+        role: { key: role, name: role === 'admin' ? 'Admin' : 'Viewer', level: role === 'admin' ? 100 : 10 },
+        joined_at: null,
+      },
+    ],
+    active_workspace: {
+      id: 'workspace-1',
+      name: 'Test Workspace',
+      slug: 'test',
+      role: { key: role, name: role === 'admin' ? 'Admin' : 'Viewer', level: role === 'admin' ? 100 : 10 },
+      permissions: role === 'admin' ? ADMIN_PERMISSIONS : VIEWER_PERMISSIONS,
+    },
+  };
+}
 
 function Harness() {
   const s = useAppStore();
@@ -31,22 +99,23 @@ function Harness() {
       <button data-testid="fix" onClick={() => { if (findingId) s.markFixed(findingId, 'retested ok'); }}>fix</button>
       <button data-testid="fix-no-note" onClick={() => { if (findingId) s.markFixed(findingId, ''); }}>fix-no-note</button>
       <button data-testid="reject-no-note" onClick={() => { if (findingId) s.setVerdict(findingId, 'Rejected'); }}>reject-no-note</button>
-      <button data-testid="viewer" onClick={() => s.setRole('Viewer')}>viewer</button>
     </div>
   );
 }
 
-async function renderHarness() {
+async function renderHarness(role: 'admin' | 'viewer' = 'admin') {
   const utils = render(
-    <AppStoreProvider>
-      <Harness />
-    </AppStoreProvider>,
+    <SessionProvider initialSession={sessionFor(role)}>
+      <AppStoreProvider>
+        <Harness />
+      </AppStoreProvider>
+    </SessionProvider>,
   );
   await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
   return utils;
 }
 
-describe('AppStore (empty start, scoring, Fixed rule, roles)', () => {
+describe('AppStore (empty start, scoring, Fixed rule, permissions)', () => {
   beforeEach(async () => {
     cleanup();
     await repository.clear();
@@ -91,10 +160,9 @@ describe('AppStore (empty start, scoring, Fixed rule, roles)', () => {
     expect(screen.getByTestId('pending').textContent).toBe('1'); // still pending
   });
 
-  it('Viewer cannot change data', async () => {
-    await renderHarness();
+  it('a user without findings.verify cannot change findings', async () => {
+    await renderHarness('viewer');
     fireEvent.click(screen.getByTestId('setup'));
-    fireEvent.click(screen.getByTestId('viewer'));
     fireEvent.click(screen.getByTestId('confirm'));
     expect(screen.getByTestId('score').textContent).toBe('100'); // unchanged
     expect(screen.getByTestId('pending').textContent).toBe('1');

@@ -1,6 +1,6 @@
 # GAUGE — Database, Auth & RBAC ERD
 
-> **Status:** Phase 1 (database schema) and Phase 2 (authentication) are implemented. MFA is deferred. RBAC **enforcement** (workspace resolution, policies, UI permission gating) is still design-only for Phase 3.
+> **Status:** Phase 1 (database schema), Phase 2 (authentication), and Phase 3 (RBAC enforcement for the current API) are implemented. MFA is deferred. Assessment/finding/report CRUD is still browser-local, so its model policies will be wired when those APIs replace `localStorage`.
 > **Purpose:** define the target relational model for (1) a proper MySQL database, (2) real authentication, and (3) role-based authorization, replacing the frontend `localStorage` workspace, the hardcoded demo login (`frontend/src/auth/demoUsers.ts`), and the demo-only role switcher.
 
 ---
@@ -925,6 +925,8 @@ Existing scan routes stay, extended with `workspace_id` scoping and `auth:sanctu
 4. UI: remove the demo role switcher; hide/disable by permission (server still enforces).
 5. Activity logging on every state change.
 6. Feature tests: Viewer 403s, Assessor can verify/remediate/mark-fixed, AI cannot verify, last-admin protection.
+
+> **Implemented in this phase:** `workspace.resolve` + `permission` middleware backed by active `workspace_members`; route permissions for scan health/view/run, scan reports, invitations, and member management; `WorkspacePolicy` / `WorkspaceMemberPolicy`; admin-only role changes and removals with the last-active-Admin rule; workspace-scoped scan jobs and report access; append-only `activity_logs` for invitations, joins, member role changes/removals, and scan starts; `WorkspaceMemberResource`; UI write controls derive from `/auth/me` permissions instead of the role name. Viewer/Assessor/Admin route tests and tenant-isolation tests cover the current API. Findings/verdicts/remediation/AI APIs do not exist yet, so their policies remain pending with the `localStorage` migration.
 
 ---
 

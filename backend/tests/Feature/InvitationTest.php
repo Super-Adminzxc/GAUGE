@@ -75,6 +75,12 @@ class InvitationTest extends TestCase
             'user_id' => $user->id,
             'event' => AuthEvent::INVITATION_ACCEPTED,
         ]);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'workspace_id' => $invitation->workspace_id,
+            'actor_id' => $user->id,
+            'action' => 'member.joined',
+        ]);
     }
 
     #[Test]

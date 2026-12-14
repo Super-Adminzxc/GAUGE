@@ -19,7 +19,7 @@ class StoreWorkspaceInvitationRequest extends FormRequest
     {
         return [
             'email' => ['required', 'string', 'email', 'max:255'],
-            'role' => ['required', 'string', Rule::in(array_keys(config('rbac.roles')))],
+            'role' => ['required', 'string', Rule::exists('roles', 'key')],
         ];
     }
 }

@@ -19,7 +19,7 @@ const REMEDIATION_STATUSES: RemediationStatus[] = ['Open', 'In progress', 'Ready
 const SORT_KEYS: SortKey[] = ['id', 'title', 'severity', 'status', 'date'];
 
 export function Findings() {
-  const { loading, error, findings, assessments, setVerdict, setRemediation, markFixed, createFinding, runAiInterpretation, runAiRemediation, canMutate, canMarkFixed, role, ai } = useAppStore();
+  const { loading, error, findings, assessments, setVerdict, setRemediation, markFixed, createFinding, runAiInterpretation, runAiRemediation, canMutate, canMarkFixed, ai } = useAppStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -328,13 +328,13 @@ export function Findings() {
                 {selected.status === 'Confirmed' ? (
                   <div className="verdict" role="group" aria-label="Remediation">
                     <h3 className="block-label">Remediation</h3>
-                    <RemediationFields findingId={selected.id} canMutate={canMutate} canMarkFixed={canMarkFixed} role={role} setRemediation={setRemediation} onMarkFixed={() => setFixedDialog(true)} />
+                    <RemediationFields findingId={selected.id} canMutate={canMutate} canMarkFixed={canMarkFixed} setRemediation={setRemediation} onMarkFixed={() => setFixedDialog(true)} />
                   </div>
                 ) : null}
 
                 <div className="verdict" role="group" aria-label="Your verdict">
                   <h3 className="block-label">Your verdict</h3>
-                  {!canMutate ? <p className="muted">Viewer role cannot change data.</p> : null}
+                  {!canMutate ? <p className="muted">You do not have permission to change findings.</p> : null}
                   <div className="verdict-actions">
                     <button type="button" className="btn btn-primary" disabled={!canMutate} onClick={() => setVerdict(selected.id, 'Confirmed', note)}>
                       Confirm finding
@@ -407,7 +407,7 @@ export function Findings() {
       <ConfirmDialog
         open={fixedDialog}
         title="Mark finding Fixed?"
-        message="Marking a finding Fixed returns its weight to the posture score. A retest note is required. Only an Assessor can do this."
+        message="Marking a finding Fixed returns its weight to the posture score. A retest note and the findings.mark_fixed permission are required."
         confirmLabel="Mark Fixed"
         confirmDisabled={!retestNote.trim()}
         onCancel={() => setFixedDialog(false)}
@@ -426,14 +426,14 @@ export function Findings() {
   );
 }
 
-function RemediationFields({ findingId, canMutate, canMarkFixed, role, setRemediation, onMarkFixed }: { findingId: string; canMutate: boolean; canMarkFixed: boolean; role: string; setRemediation: (id: string, patch: { owner?: string; dueDate?: string; status?: RemediationStatus }) => boolean; onMarkFixed: () => void }) {
+function RemediationFields({ findingId, canMutate, canMarkFixed, setRemediation, onMarkFixed }: { findingId: string; canMutate: boolean; canMarkFixed: boolean; setRemediation: (id: string, patch: { owner?: string; dueDate?: string; status?: RemediationStatus }) => boolean; onMarkFixed: () => void }) {
   const { findings } = useAppStore();
   const f = findings.find((x) => x.id === findingId);
   if (!f) return null;
   const rem = f.remediation ?? { owner: '', dueDate: '', status: 'Open' as RemediationStatus };
   return (
     <>
-      {canMutate && !canMarkFixed ? <p className="muted">Only an Assessor can mark Fixed (current role: {role}).</p> : null}
+      {canMutate && !canMarkFixed ? <p className="muted">Marking Fixed requires the findings.mark_fixed permission.</p> : null}
       <div className="remediation-grid">
         <label className="field">
           <span className="field-label">Owner</span>

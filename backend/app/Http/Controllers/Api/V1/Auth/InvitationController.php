@@ -12,6 +12,7 @@ use App\Models\WorkspaceInvitation;
 use App\Models\WorkspaceMember;
 use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\AuthSessionPayload;
+use App\Services\Workspaces\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ class InvitationController extends Controller
     public function __construct(
         private readonly AuthEventLogger $events,
         private readonly AuthSessionPayload $payload,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function show(string $token): JsonResponse
@@ -120,8 +122,8 @@ class InvitationController extends Controller
             ], 409);
         }
 
-        DB::transaction(function () use ($invitation, $user): void {
-            WorkspaceMember::query()->updateOrCreate(
+        $membership = DB::transaction(function () use ($invitation, $user): WorkspaceMember {
+            $membership = WorkspaceMember::query()->updateOrCreate(
                 [
                     'workspace_id' => $invitation->workspace_id,
                     'user_id' => $user->id,
@@ -140,6 +142,8 @@ class InvitationController extends Controller
                 'accepted_at' => now(),
                 'accepted_by' => $user->id,
             ])->save();
+
+            return $membership;
         });
 
         if ($createdUser) {
@@ -156,6 +160,15 @@ class InvitationController extends Controller
         }
 
         $this->events->record(AuthEvent::INVITATION_ACCEPTED, $request, $user);
+
+        $this->activity->record(
+            $request,
+            $invitation->workspace,
+            'member.joined',
+            "{$user->name} joined the workspace as {$invitation->role->key}.",
+            $membership,
+            ['user_id' => $user->id, 'role' => $invitation->role->key],
+        );
 
         return $this->payload->make($user->refresh(), $request)
             ->response()

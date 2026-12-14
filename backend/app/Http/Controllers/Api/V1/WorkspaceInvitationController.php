@@ -11,6 +11,7 @@ use App\Models\Workspace;
 use App\Models\WorkspaceInvitation;
 use App\Models\WorkspaceMember;
 use App\Notifications\WorkspaceInvitationNotification;
+use App\Services\Workspaces\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -18,16 +19,16 @@ use Illuminate\Support\Str;
 
 class WorkspaceInvitationController extends Controller
 {
+    public function __construct(
+        private readonly ActivityLogger $activity,
+    ) {}
+
     public function store(StoreWorkspaceInvitationRequest $request, Workspace $workspace): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
 
-        abort_unless(
-            $user->hasPermission('members.invite', $workspace),
-            403,
-            'You are not allowed to invite members to this workspace.',
-        );
+        $this->authorize('inviteMember', $workspace);
 
         $email = Str::lower(trim((string) $request->validated('email')));
 
@@ -64,6 +65,15 @@ class WorkspaceInvitationController extends Controller
         });
 
         $invitation->load(['workspace', 'role', 'inviter']);
+
+        $this->activity->record(
+            $request,
+            $workspace,
+            'member.invited',
+            "Invited {$email} as {$role->key}.",
+            $invitation,
+            ['email' => $email, 'role' => $role->key],
+        );
 
         Notification::route('mail', $email)
             ->notify(new WorkspaceInvitationNotification($invitation, $plainToken));
