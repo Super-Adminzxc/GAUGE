@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\Scanning\NmapScanDispatcher;
 use App\Services\Scanning\NmapScanner;
 use App\Services\Scanning\NmapScanStore;
 use App\Services\Scanning\ScanScopeValidator;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 use Mockery;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -15,11 +18,14 @@ use Tests\TestCase;
 
 class NmapScanTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('scans');
         config(['scanner.scans.disk' => 'scans']);
+        Sanctum::actingAs(User::factory()->create());
     }
 
     /** @return array<string, mixed> */

@@ -164,18 +164,15 @@ const FOOTER_RESOURCES = [
 ];
 
 function ViewSampleWorkspaceButton() {
-  const { signIn } = useSession();
+  const { status } = useSession();
   const navigate = useNavigate();
   return (
     <button
       type="button"
       className="btn btn-secondary"
-      onClick={() => {
-        signIn();
-        navigate('/workspace');
-      }}
+      onClick={() => navigate(status === 'authenticated' ? '/app/overview' : '/login')}
     >
-      View sample workspace
+      Open workspace
     </button>
   );
 }

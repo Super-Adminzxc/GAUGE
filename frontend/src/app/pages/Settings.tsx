@@ -5,6 +5,8 @@ import { FilterBar, SearchInput } from '../components/FilterBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { useAppStore } from '../../store/AppStore';
+import { useSession } from '../../auth/SessionContext';
+import { ApiError } from '../../lib/api';
 import { setCollapsedPreference } from '../AppShell';
 import type { ActivityEntry } from '../../types';
 
@@ -24,7 +26,7 @@ function readBool(key: string, fallback = false): boolean {
 }
 
 export function Settings() {
-  const { loading, error, userName, role, setUserName } = useAppStore();
+  const { loading, error, userName } = useAppStore();
   const [tab, setTab] = useState<Tab>('Profile');
 
   if (loading) {
@@ -57,7 +59,7 @@ export function Settings() {
       </div>
 
       <section className="panel" role="tabpanel" aria-label={tab}>
-        {tab === 'Profile' ? <ProfileTab userName={userName} role={role} setUserName={setUserName} /> : null}
+        {tab === 'Profile' ? <ProfileTab userName={userName} /> : null}
         {tab === 'Preferences' ? <PreferencesTab /> : null}
         {tab === 'Activity log' ? <ActivityTab /> : null}
         {tab === 'Data' ? <DataTab /> : null}
@@ -66,18 +68,114 @@ export function Settings() {
   );
 }
 
-function ProfileTab({ userName, role, setUserName }: { userName: string; role: string; setUserName: (n: string) => void }) {
-  const [name, setName] = useState(userName);
+function ProfileTab({ userName }: { userName: string }) {
+  const { session, updateProfile, changePassword } = useSession();
+  const workspace = session?.active_workspace;
+
+  const [name, setName] = useState(session?.user.name ?? userName);
+  const [profileMessage, setProfileMessage] = useState('');
+  const [profileError, setProfileError] = useState('');
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+
+  async function saveName() {
+    setProfileMessage('');
+    setProfileError('');
+
+    try {
+      await updateProfile(name.trim());
+      setProfileMessage('Name updated.');
+    } catch (err) {
+      setProfileError(err instanceof ApiError ? err.message : 'Could not update the name.');
+    }
+  }
+
+  async function savePassword() {
+    setPasswordMessage('');
+    setPasswordError('');
+
+    try {
+      await changePassword(currentPassword, newPassword, confirmation);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmation('');
+      setPasswordMessage('Password changed. Other sessions were signed out.');
+    } catch (err) {
+      setPasswordError(err instanceof ApiError ? err.message : 'Could not change the password.');
+    }
+  }
+
   return (
     <div>
       <label className="field">
         <span className="field-label">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <button type="button" className="btn btn-primary" onClick={() => setUserName(name)}>
+      <button type="button" className="btn btn-primary" onClick={() => void saveName()}>
         Save name
       </button>
-      <p className="muted mono">Role: {role} (demo — not enforced)</p>
+      {profileError ? (
+        <p className="field-error" role="alert">
+          {profileError}
+        </p>
+      ) : null}
+      {profileMessage ? (
+        <p className="muted" role="status">
+          {profileMessage}
+        </p>
+      ) : null}
+
+      <p className="muted mono">
+        Role: {workspace?.role?.name ?? '—'} · Workspace: {workspace?.name ?? '—'}
+      </p>
+
+      <h2 className="panel-title" style={{ marginTop: '1.5rem' }}>
+        Change password
+      </h2>
+      <label className="field">
+        <span className="field-label">Current password</span>
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span className="field-label">New password</span>
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span className="field-label">Confirm new password</span>
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={confirmation}
+          onChange={(e) => setConfirmation(e.target.value)}
+        />
+      </label>
+      <button type="button" className="btn btn-outlined" onClick={() => void savePassword()}>
+        Change password
+      </button>
+      {passwordError ? (
+        <p className="field-error" role="alert">
+          {passwordError}
+        </p>
+      ) : null}
+      {passwordMessage ? (
+        <p className="muted" role="status">
+          {passwordMessage}
+        </p>
+      ) : null}
     </div>
   );
 }

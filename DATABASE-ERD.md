@@ -1,6 +1,6 @@
 # GAUGE — Database, Auth & RBAC ERD
 
-> **Status:** Phase 1 (database schema) is implemented — migrations, models, factories, seeders, and constraint tests. Authentication and RBAC **enforcement** are still design-only.
+> **Status:** Phase 1 (database schema) and Phase 2 (authentication) are implemented. MFA is deferred. RBAC **enforcement** (workspace resolution, policies, UI permission gating) is still design-only for Phase 3.
 > **Purpose:** define the target relational model for (1) a proper MySQL database, (2) real authentication, and (3) role-based authorization, replacing the frontend `localStorage` workspace, the hardcoded demo login (`frontend/src/auth/demoUsers.ts`), and the demo-only role switcher.
 
 ---
@@ -915,6 +915,8 @@ Existing scan routes stay, extended with `workspace_id` scoping and `auth:sanctu
 4. Workspace invitations/acceptance.
 5. Optional MFA.
 6. Remove `demoUsers.ts` and the mock session; wire the SPA to `/auth/*`.
+
+> **Implemented in this phase:** Sanctum 4.5 SPA cookie auth (`statefulApi`, CSRF cookie, no browser tokens); login/logout/me/profile/password/workspace-switch endpoints; account statuses (`active`, `invited`, `suspended`, `deactivated`) with the `active` middleware; login (5/min email+IP, 20/min IP), reset (3/min), and invitation (10/min) throttles; append-only `auth_events`; password policy (8 local/test, 12 + mixed/numbers/symbols/uncompromised in production), last-5 history, Argon2id outside tests; workspace invitation accept/create flow; invite/preview SPA pages; demo login and role switcher removed. MFA remains deferred. `personal_access_tokens` uses ULIDs for tokenable models but keeps a bigint primary key.
 
 ### Phase 3 — RBAC
 1. `workspace.resolve` middleware + membership guard.

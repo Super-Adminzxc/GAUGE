@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\MemberStatus;
+use App\Enums\UserStatus;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Workspace;
@@ -29,6 +30,8 @@ class AdminUserSeeder extends Seeder
                 'name' => (string) env('GAUGE_ADMIN_NAME', 'GAUGE Admin'),
                 'password' => Hash::make($password),
                 'email_verified_at' => now(),
+                'status' => UserStatus::Active,
+                'password_changed_at' => now(),
             ],
         );
 

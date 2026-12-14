@@ -80,6 +80,8 @@ interface AppStoreValue {
   selectAssessment: (id: string | null) => void;
   setRole: (role: Role) => void;
   setUserName: (name: string) => void;
+  /** Sync the authenticated identity into the local workspace profile (no toast). */
+  setIdentity: (name: string, role: Role) => void;
 
   createAssessment: (input: { name: string; targetId?: string | null; assessor: string; dates?: string }) => Assessment | null;
   updateAssessment: (id: string, patch: Partial<Assessment>) => boolean;
@@ -239,6 +241,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     }
     commit((prev) => ({ ...prev, profile: { ...prev.profile, userName: trimmed } }));
     toast('Profile updated.', 'success');
+  };
+
+  const setIdentity = (name: string, nextRole: Role) => {
+    const profile = workspaceRef.current.profile;
+    if (profile.userName === name && profile.role === nextRole) return;
+    commit((prev) => ({ ...prev, profile: { ...prev.profile, userName: name, role: nextRole } }));
   };
 
   /* ----------------------------- assessments ----------------------------- */
@@ -804,6 +812,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     selectAssessment,
     setRole,
     setUserName,
+    setIdentity,
     createAssessment,
     updateAssessment,
     deleteAssessment,

@@ -4,7 +4,6 @@ import { Bell, CircleUser, LogOut, Menu, PanelLeft, Search } from 'lucide-react'
 import { useAppStore } from '../store/AppStore';
 import { useSession } from '../auth/SessionContext';
 import { routeMeta } from './routeMeta';
-import { ROLES, type Role } from '../types';
 
 interface TopBarProps {
   onToggleSidebar: () => void;
@@ -14,7 +13,7 @@ interface TopBarProps {
 export function TopBar({ onToggleSidebar, onToggleMobile }: TopBarProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { findings, targets, scans, assessments, pendingCount, userName, role, setRole } = useAppStore();
+  const { findings, targets, scans, assessments, pendingCount, userName, role } = useAppStore();
   const { signOut } = useSession();
 
   const [query, setQuery] = useState('');
@@ -166,16 +165,10 @@ export function TopBar({ onToggleSidebar, onToggleMobile }: TopBarProps) {
             <div className="dropdown" role="menu">
               <p className="dropdown-title">User menu</p>
               <div className="dropdown-role">
-                <label htmlFor="role-switch">Demo role (not enforced)</label>
-                <select id="role-switch" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                  {ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
+                <span className="field-label">Workspace role</span>
+                <span className="mono">{role}</span>
               </div>
-              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); navigate('/', { replace: true }); signOut(); }}>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); navigate('/', { replace: true }); void signOut(); }}>
                 <LogOut size={16} aria-hidden="true" /> Sign out
               </button>
             </div>

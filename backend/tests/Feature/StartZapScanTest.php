@@ -2,21 +2,27 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\Scanning\ScanDispatcher;
 use App\Services\Scanning\ScanScopeValidator;
 use App\Services\Scanning\ScanStore;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class StartZapScanTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('scans');
         config(['scanner.scans.disk' => 'scans', 'scanner.zap.allow_active_scan' => false]);
+        Sanctum::actingAs(User::factory()->create());
     }
 
     /** @return array<string, mixed> */

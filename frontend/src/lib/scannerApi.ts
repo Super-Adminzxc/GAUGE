@@ -1,5 +1,7 @@
 /* Client for the GAUGE server-side scanner (OWASP ZAP) API. */
 
+import { csrfHeaders, ensureCsrfCookie } from './api';
+
 export type ScanProfile = 'baseline' | 'full';
 export type ScanJobStatus = 'pending' | 'running' | 'completed' | 'failed';
 
@@ -129,10 +131,20 @@ function errorMessage(data: unknown, fallback: string): string {
 }
 
 async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
+  const method = (init?.method ?? 'GET').toUpperCase();
+
+  // Scanner endpoints sit behind auth:sanctum, so every mutating request needs
+  // the session cookie + a fresh CSRF token.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    await ensureCsrfCookie();
+  }
+
   const response = await fetch(url, {
     ...init,
+    credentials: 'include',
     headers: {
       Accept: 'application/json',
+      ...csrfHeaders(),
       ...(init?.headers ?? {}),
     },
   });
@@ -175,7 +187,10 @@ export async function getScan(id: string): Promise<ScanStatus> {
 }
 
 export async function fetchScanReport(id: string): Promise<string> {
-  const response = await fetch(apiUrl(`/api/v1/scans/${encodeURIComponent(id)}/report`), { headers: { Accept: 'application/json' } });
+  const response = await fetch(apiUrl(`/api/v1/scans/${encodeURIComponent(id)}/report`), {
+    credentials: 'include',
+    headers: { Accept: 'application/json', ...csrfHeaders() },
+  });
 
   if (!response.ok) {
     const text = await response.text();
@@ -220,7 +235,8 @@ export async function getNmapScan(id: string): Promise<NmapScanStatus> {
 
 export async function fetchNmapReport(id: string): Promise<string> {
   const response = await fetch(apiUrl(`/api/v1/nmap/scans/${encodeURIComponent(id)}/report`), {
-    headers: { Accept: 'application/xml,text/xml' },
+    credentials: 'include',
+    headers: { Accept: 'application/xml,text/xml', ...csrfHeaders() },
   });
 
   if (!response.ok) {
