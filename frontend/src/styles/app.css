@@ -221,6 +221,35 @@
   top: 0;
   z-index: 20;
 }
+.app-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.app-status-banner.is-error {
+  border-left: 3px solid var(--danger);
+  color: var(--text);
+}
+.app-status-banner.is-saving {
+  position: fixed;
+  bottom: 1rem;
+  left: 1rem;
+  z-index: 200;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+.app-status-banner .btn {
+  flex: 0 0 auto;
+}
 .topbar-left {
   display: flex;
   align-items: center;

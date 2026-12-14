@@ -86,6 +86,8 @@ function Harness() {
   return (
     <div>
       <span data-testid="loading">{String(s.loading)}</span>
+      <span data-testid="saveError">{s.saveError ?? ''}</span>
+      <span data-testid="saving">{String(s.saving)}</span>
       <span data-testid="score">{s.score}</span>
       <span data-testid="band">{s.band}</span>
       <span data-testid="pending">{s.pendingCount}</span>
@@ -106,6 +108,7 @@ function Harness() {
       <button data-testid="fix" onClick={() => { if (findingId) s.markFixed(findingId, 'retested ok'); }}>fix</button>
       <button data-testid="fix-no-note" onClick={() => { if (findingId) s.markFixed(findingId, ''); }}>fix-no-note</button>
       <button data-testid="reject-no-note" onClick={() => { if (findingId) s.setVerdict(findingId, 'Rejected'); }}>reject-no-note</button>
+      <button data-testid="retry-save" onClick={() => void s.retrySave()}>retry-save</button>
     </div>
   );
 }
@@ -173,5 +176,40 @@ describe('AppStore (empty start, scoring, Fixed rule, permissions)', () => {
     fireEvent.click(screen.getByTestId('confirm'));
     expect(screen.getByTestId('score').textContent).toBe('100'); // unchanged
     expect(screen.getByTestId('pending').textContent).toBe('1');
+  });
+
+  it('does not load workspace data before authentication', async () => {
+    const loadSpy = vi.spyOn(repository, 'loadWorkspace');
+    try {
+      render(
+        <SessionProvider initialSession={null}>
+          <AppStoreProvider>
+            <Harness />
+          </AppStoreProvider>
+        </SessionProvider>,
+      );
+      await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
+      expect(loadSpy).not.toHaveBeenCalled();
+      expect(screen.getByTestId('saveError').textContent).toBe('');
+    } finally {
+      loadSpy.mockRestore();
+    }
+  });
+
+  it('surfaces a failed save and retries the current workspace', async () => {
+    const saveSpy = vi.spyOn(repository, 'saveWorkspace').mockRejectedValue(new Error('offline'));
+    try {
+      await renderHarness();
+      fireEvent.click(screen.getByTestId('setup'));
+      await waitFor(() => expect(screen.getByTestId('saveError').textContent).toContain('offline'));
+
+      saveSpy.mockRestore();
+      fireEvent.click(screen.getByTestId('retry-save'));
+      await waitFor(() => expect(screen.getByTestId('saveError').textContent).toBe(''));
+    } finally {
+      if (vi.isMockFunction(repository.saveWorkspace)) {
+        saveSpy.mockRestore();
+      }
+    }
   });
 });

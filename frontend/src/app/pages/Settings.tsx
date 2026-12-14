@@ -268,31 +268,49 @@ function ActivityTab() {
           </select>
         </label>
       </FilterBar>
-      <DataTable columns={columns} rows={rows} rowKey={(a) => a.id} empty={<EmptyState title="No activity" message="Actions you take are recorded here." />} />
+      <DataTable columns={columns} rows={rows} rowKey={(a) => a.id} empty={<EmptyState title="No activity" message="Workspace actions are recorded on the server." />} />
     </div>
   );
 }
 
 function DataTab() {
   const { exportWorkspace, importWorkspace, clearAllData, toast } = useAppStore();
+  const { hasPermission } = useSession();
   const [confirmClear, setConfirmClear] = useState(false);
+  const [busy, setBusy] = useState<'export' | 'import' | 'clear' | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
+  const canExport = hasPermission('data.export');
+  const canImport = hasPermission('data.import');
+  const canPurge = hasPermission('data.purge');
+
   async function handleExport() {
-    const json = await exportWorkspace();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'gauge-workspace.json';
-    a.click();
-    URL.revokeObjectURL(url);
-    toast('Workspace exported.', 'success');
+    if (!canExport || busy) return;
+    setBusy('export');
+    try {
+      const json = await exportWorkspace();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'gauge-workspace.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Workspace exported.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Export failed.', 'error');
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function handleImport(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !canImport || busy) {
+      e.target.value = '';
+      return;
+    }
+    setBusy('import');
     try {
       const text = await file.text();
       await importWorkspace(text);
@@ -300,41 +318,71 @@ function DataTab() {
       toast(err instanceof Error ? err.message : 'Import failed.', 'error');
     } finally {
       e.target.value = '';
+      setBusy(null);
+    }
+  }
+
+  async function handleClear() {
+    if (!canPurge || busy) return;
+    setBusy('clear');
+    try {
+      const cleared = await clearAllData();
+      if (cleared) setConfirmClear(false);
+    } finally {
+      setBusy(null);
     }
   }
 
   return (
     <div>
       <h2 className="panel-title">Export</h2>
-      <p className="muted">Download the whole workspace as a JSON backup.</p>
-      <button type="button" className="btn btn-outlined" onClick={handleExport}>
-        Export workspace
+      <p className="muted">Download the current workspace data from the server as a JSON backup.</p>
+      <button type="button" className="btn btn-outlined" onClick={() => void handleExport()} disabled={!canExport || busy !== null}>
+        {busy === 'export' ? 'Exporting…' : 'Export workspace'}
       </button>
+      {!canExport ? <p className="muted hint">Your role cannot export workspace data.</p> : null}
 
       <h2 className="panel-title" style={{ marginTop: '1.5rem' }}>Import</h2>
-      <p className="muted">Restore a workspace backup. This replaces the current data.</p>
-      <button type="button" className="btn btn-outlined" onClick={() => importRef.current?.click()}>
-        Import workspace
+      <p className="muted">Restore a workspace backup from a JSON file. The imported file replaces the current server data.</p>
+      <button
+        type="button"
+        className="btn btn-outlined"
+        onClick={() => importRef.current?.click()}
+        disabled={!canImport || busy !== null}
+      >
+        {busy === 'import' ? 'Importing…' : 'Import workspace'}
       </button>
-      <input ref={importRef} type="file" accept=".json,application/json" className="sr-only" onChange={handleImport} />
+      <input
+        ref={importRef}
+        type="file"
+        accept=".json,application/json"
+        className="sr-only"
+        onChange={handleImport}
+        disabled={!canImport || busy !== null}
+      />
+      {!canImport ? <p className="muted hint">Your role cannot import workspace data.</p> : null}
 
       <h2 className="panel-title" style={{ marginTop: '1.5rem' }}>Danger zone</h2>
-      <p className="muted">Permanently clear all data in this workspace.</p>
-      <button type="button" className="btn btn-danger" onClick={() => setConfirmClear(true)}>
+      <p className="muted">Delete assessment data saved in this workspace. The activity log is kept on the server.</p>
+      <button
+        type="button"
+        className="btn btn-danger"
+        onClick={() => setConfirmClear(true)}
+        disabled={!canPurge || busy !== null}
+      >
         Clear all data
       </button>
+      {!canPurge ? <p className="muted hint">Your role cannot clear all workspace data.</p> : null}
 
       <ConfirmDialog
         open={confirmClear}
         title="Clear all data?"
-        message="This permanently deletes every assessment, target, scan, finding, checklist and activity entry. This cannot be undone."
-        confirmLabel="Clear all data"
+        message="This removes every assessment, target, scan, finding, checklist and score snapshot from the server. Activity history is retained. Use Undo from the confirmation toast if you clear by mistake."
+        confirmLabel={busy === 'clear' ? 'Clearing…' : 'Clear all data'}
         danger
+        confirmDisabled={busy === 'clear'}
         onCancel={() => setConfirmClear(false)}
-        onConfirm={() => {
-          clearAllData();
-          setConfirmClear(false);
-        }}
+        onConfirm={() => void handleClear()}
       />
     </div>
   );
