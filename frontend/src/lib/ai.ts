@@ -3,23 +3,33 @@
  *
  * This is the one clearly defined AI integration point. It supports two modes:
  *
- * 1. `proxy`  — `VITE_AI_ENDPOINT` points at a backend endpoint that holds the
- *                provider key and returns `{ interpretation }` or `{ remediation }`.
- *                This is the production-safe mode (no key in the browser).
- * 2. `direct` — `VITE_AI_PROVIDER` + `VITE_AI_API_KEY` call the provider from the
- *                browser. This is a local-demo convenience only; the key is visible
- *                to the browser. Do not ship this mode with a real key.
+ * 1. `proxy`  — `VITE_AI_ENDPOINT` points at the backend `/api/v1/ai/analyze`
+ *                endpoint, which holds the provider key and calls the provider
+ *                server-side. This is the production-safe mode (no key in the
+ *                browser). The prompt is built here, then relayed through the
+ *                authenticated API client (`credentials` + XSRF).
+ * 2. `direct` — `VITE_AI_PROVIDER` + a per-provider `VITE_*_API_KEY` call the
+ *                provider from the browser. This is a local-demo convenience
+ *                only; the key is visible to the browser. Do not ship this mode
+ *                with a real key.
+ *
+ * Supported providers: `gemini`, `groq`, `openrouter`, `openai`, `deepseek`.
+ * Groq/OpenRouter/OpenAI/DeepSeek are OpenAI-compatible.
  *
  * When neither is configured, `runAi` throws and the UI disables the actions.
  * It never invents a result and it never changes a finding's verification status.
  */
 
 import type { AiInterpretation, AiRemediation, Finding } from '../types';
+import { apiFetch } from './api';
 import { plainText } from './text';
 
 export type AiTask = 'interpret' | 'remediate';
 export type AiMode = 'proxy' | 'direct' | 'none';
-export type AiProvider = 'gemini' | 'openai' | 'deepseek';
+export type AiProvider = 'gemini' | 'groq' | 'openrouter' | 'openai' | 'deepseek';
+
+/** All supported providers, in display order. */
+export const AI_PROVIDERS: readonly AiProvider[] = ['gemini', 'groq', 'openrouter', 'openai', 'deepseek'];
 
 export interface AiConfig {
   mode: AiMode;
@@ -48,14 +58,27 @@ const AI_TIMEOUT_MS = 45_000;
 
 const DEFAULT_MODELS: Record<AiProvider, string> = {
   gemini: 'gemini-2.5-flash',
+  groq: 'llama-3.3-70b-versatile',
+  openrouter: 'openai/gpt-4o-mini',
   openai: 'gpt-4o-mini',
   deepseek: 'deepseek-chat',
 };
 
 const DEFAULT_BASE_URLS: Record<AiProvider, string> = {
   gemini: '',
+  groq: 'https://api.groq.com/openai/v1',
+  openrouter: 'https://openrouter.ai/api/v1',
   openai: 'https://api.openai.com/v1',
   deepseek: 'https://api.deepseek.com/v1',
+};
+
+/** Per-provider key env var, so all providers can live in `.env` at once. */
+const PROVIDER_KEY_ENV: Record<AiProvider, string> = {
+  gemini: 'VITE_GEMINI_API_KEY',
+  groq: 'VITE_GROQ_API_KEY',
+  openrouter: 'VITE_OPENROUTER_API_KEY',
+  openai: 'VITE_OPENAI_API_KEY',
+  deepseek: 'VITE_DEEPSEEK_API_KEY',
 };
 
 function env(name: string): string {
@@ -65,15 +88,46 @@ function env(name: string): string {
 
 function normaliseProvider(raw: string): AiProvider {
   const value = raw.toLowerCase();
-  if (value === 'openai' || value === 'deepseek') return value;
+  if (value === 'groq' || value === 'openrouter' || value === 'openai' || value === 'deepseek') {
+    return value;
+  }
   return 'gemini';
+}
+
+const AI_PROVIDER_STORAGE_KEY = 'gauge.ai.provider';
+
+function readStoredProvider(): AiProvider | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(AI_PROVIDER_STORAGE_KEY);
+    return raw && (AI_PROVIDERS as readonly string[]).includes(raw) ? (raw as AiProvider) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The provider the user last chose, or the `VITE_AI_PROVIDER` env default.
+ * Persisted so the choice survives reloads without a rebuild.
+ */
+export function getPreferredProvider(): AiProvider {
+  return readStoredProvider() ?? normaliseProvider(env('VITE_AI_PROVIDER'));
+}
+
+export function setPreferredProvider(provider: AiProvider): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(AI_PROVIDER_STORAGE_KEY, provider);
+  } catch {
+    /* ignore */
+  }
 }
 
 /** Read the current configuration from Vite env vars. */
 export function getAiConfig(): AiConfig {
   const endpoint = env('VITE_AI_ENDPOINT');
-  const provider = normaliseProvider(env('VITE_AI_PROVIDER'));
-  const apiKey = env('VITE_AI_API_KEY');
+  const provider = getPreferredProvider();
+  const apiKey = env(PROVIDER_KEY_ENV[provider]) || env('VITE_AI_API_KEY');
   const model = env('VITE_AI_MODEL') || DEFAULT_MODELS[provider];
   const baseUrl = (env('VITE_AI_BASE_URL') || DEFAULT_BASE_URLS[provider]).replace(/\/$/, '');
 
@@ -258,19 +312,18 @@ async function callOpenAiCompatible(cfg: AiConfig, prompt: string): Promise<stri
   return text;
 }
 
-async function callProxy(cfg: AiConfig, task: AiTask, finding: Finding): Promise<string> {
-  const res = await fetchWithTimeout(cfg.endpoint, {
+async function callProxy(cfg: AiConfig, task: AiTask, prompt: string): Promise<string> {
+  const data = await apiFetch<unknown>(cfg.endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ task, model: cfg.model, finding: sanitiseFinding(finding) }),
+    json: { task, provider: cfg.provider, model: cfg.model, prompt },
+    timeout: AI_TIMEOUT_MS,
   });
-  if (!res.ok) throw new Error(`AI endpoint error: ${await providerError(res)}`);
-  const data: unknown = await res.json();
   if (typeof data === 'string') return data;
-  const payload = data as { text?: string; result?: unknown; data?: unknown };
-  if (typeof payload.text === 'string') return payload.text;
-  const inner = payload.result ?? payload.data ?? data;
-  return typeof inner === 'string' ? inner : JSON.stringify(inner);
+  const payload = data as { text?: string };
+  if (typeof payload.text !== 'string' || !payload.text.trim()) {
+    throw new Error('The AI endpoint returned an empty response.');
+  }
+  return payload.text;
 }
 
 /* ------------------------------ JSON parsing ------------------------------ */
@@ -355,14 +408,14 @@ export async function runAi(task: AiTask, finding: Finding): Promise<AiPayload> 
   const cfg = getAiConfig();
   if (cfg.mode === 'none') {
     throw new Error(
-      'AI is not configured. Add VITE_AI_PROVIDER and VITE_AI_API_KEY (local demo) or VITE_AI_ENDPOINT (backend proxy) to frontend/.env.',
+      'AI is not configured. Set VITE_AI_ENDPOINT (backend proxy) or VITE_AI_PROVIDER + the matching VITE_*_API_KEY (local demo) in frontend/.env.',
     );
   }
 
   const prompt = task === 'interpret' ? interpretationPrompt(finding) : remediationPrompt(finding);
   let text: string;
   if (cfg.mode === 'proxy') {
-    text = await callProxy(cfg, task, finding);
+    text = await callProxy(cfg, task, prompt);
   } else if (cfg.provider === 'gemini') {
     text = await callGemini(cfg, prompt);
   } else {
@@ -383,6 +436,6 @@ export async function runAi(task: AiTask, finding: Finding): Promise<AiPayload> 
 /** Label used in the UI so AI content is always visibly attributed. */
 export function aiModelLabel(cfg: AiConfig = getAiConfig()): string {
   if (cfg.mode === 'none') return 'AI provider not configured';
-  if (cfg.mode === 'proxy') return `AI via backend (${cfg.model})`;
+  if (cfg.mode === 'proxy') return `AI via backend · ${cfg.provider} · ${cfg.model}`;
   return `${cfg.provider} · ${cfg.model}`;
 }

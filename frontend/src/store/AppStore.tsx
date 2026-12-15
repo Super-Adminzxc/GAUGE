@@ -4,7 +4,7 @@ import { computeScore, scoreBand } from '../lib/scoring';
 import { todayISO, timestampNow } from '../lib/time';
 import { parseNmapReport, parseZapReport, dedupeZapAlerts, type NmapReport, type ZapReport } from '../data/parsers';
 import { emptyWorkspace, repository } from '../data/repository';
-import { aiModelLabel, aiStatus, getAiConfig, runAi, type AiStatus } from '../lib/ai';
+import { aiModelLabel, aiStatus, getAiConfig, getPreferredProvider, runAi, setPreferredProvider, type AiProvider, type AiStatus } from '../lib/ai';
 import type {
   Assessment,
   Checklist,
@@ -79,6 +79,8 @@ interface AppStoreValue {
   canMarkFixed: boolean;
   isAdmin: boolean;
   ai: AiStatus;
+  aiProvider: AiProvider;
+  setAiProvider: (provider: AiProvider) => void;
 
   selectAssessment: (id: string | null) => void;
   setUserName: (name: string) => void;
@@ -177,6 +179,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [aiProvider, setAiProviderState] = useState<AiProvider>(() => getPreferredProvider());
   const deletedRef = useRef<Workspace | null>(null);
   const skipNextSaveRef = useRef(true);
 
@@ -351,6 +354,11 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const dismissToast = (id: number) => setToasts((prev) => prev.filter((t) => t.id !== id));
 
   const selectAssessment = (id: string | null) => setSelectedAssessmentId(id);
+
+  const setAiProvider = useCallback((provider: AiProvider) => {
+    setPreferredProvider(provider);
+    setAiProviderState(provider);
+  }, []);
 
   const setUserName = (name: string) => {
     const trimmed = name.trim();
@@ -965,6 +973,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     canMarkFixed,
     isAdmin,
     ai: aiStatus(),
+    aiProvider,
+    setAiProvider,
     selectAssessment,
     setUserName,
     setIdentity,

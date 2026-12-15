@@ -4,6 +4,7 @@ import { PageHeader } from '../components/PageHeader';
 import { SeverityBadge } from '../components/badges';
 import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { EvidenceViewer } from '../components/EvidenceViewer';
+import { AiProviderSelect } from '../components/AiProviderSelect';
 import { useAppStore } from '../../store/AppStore';
 import { plainText } from '../../lib/text';
 
@@ -155,7 +156,10 @@ export function Verification() {
         </section>
 
         <section className="panel" aria-labelledby="verify-ai-title">
-          <h2 id="verify-ai-title" className="panel-title">AI analysis · not verified</h2>
+          <div className="panel-head-row">
+            <h2 id="verify-ai-title" className="panel-title">AI analysis · not verified</h2>
+            <AiProviderSelect />
+          </div>
           {current.aiAnalysis ? (
             <>
               <p className="ai-body">{current.aiAnalysis.explanation}</p>
@@ -172,7 +176,7 @@ export function Verification() {
               {current.aiAnalysis.limitations ? <p className="ai-body"><strong>Limitations:</strong> {current.aiAnalysis.limitations}</p> : null}
             </>
           ) : (
-            <p className="ai-body">No AI interpretation yet. AI explains scanner evidence and never confirms a finding.</p>
+            <p className="ai-body">No AI interpretation yet. Use “Run AI analysis” below to generate one — AI explains scanner evidence and never confirms a finding.</p>
           )}
           {current.aiRemediation ? (
             <p className="ai-body">
@@ -185,7 +189,7 @@ export function Verification() {
               <Sparkles size={16} aria-hidden="true" /> {aiBusy ? 'Analyzing…' : current.aiAnalysis ? 'Re-run AI analysis' : 'Run AI analysis'}
             </button>
           </div>
-          {!ai.configured ? <p className="muted mono ai-config-hint">AI is not configured. Set the AI env vars in frontend/.env to enable analysis.</p> : null}
+          {!ai.configured ? <p className="muted mono ai-config-hint">AI is not configured. Set VITE_AI_ENDPOINT (backend proxy) or VITE_AI_PROVIDER + the matching VITE_*_API_KEY (local demo) in frontend/.env.</p> : null}
           <p className="muted mono">AI-generated · never changes status or score</p>
         </section>
       </div>

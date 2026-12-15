@@ -864,6 +864,12 @@
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+.ai-head-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
 .ai-meta {
   margin: 0;
   font-size: 11px;

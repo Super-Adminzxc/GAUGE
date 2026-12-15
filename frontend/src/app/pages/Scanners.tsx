@@ -156,7 +156,7 @@ export function Scanners() {
       <p className="muted mono safety">{authorized ? `Scope authorized for ${selectedAssessment?.name}.` : 'Select an assessment with an authorized target in scope before scanning.'}</p>
       <p className="muted safety">Only scan systems you are authorized to test.</p>
       <p className="muted mono safety">
-        AI assessor: {ai.configured ? `configured (${ai.mode === 'proxy' ? 'backend proxy' : ai.provider} · ${ai.model})` : 'not configured — AI actions stay disabled until the env vars are set'}
+        AI assessor: {ai.configured ? `ready — ${ai.mode === 'proxy' ? 'backend proxy' : ai.provider} · ${ai.model}` : `${ai.provider} selected, no key set — AI actions stay disabled`}
       </p>
 
       <section className="panel" aria-labelledby="scan-history-title">

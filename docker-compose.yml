@@ -31,6 +31,12 @@ services:
       ZAP_ALLOW_PRIVATE: ${ZAP_ALLOW_PRIVATE:-false}
       ZAP_ALLOW_ACTIVE: ${ZAP_ALLOW_ACTIVE:-false}
       SCAN_DISPATCH: background
+      # AI assessor proxy (optional) — keys held server-side, never in the browser.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       LOG_CHANNEL: stderr
       LOG_LEVEL: warning
     volumes:
@@ -50,6 +56,10 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        # AI assessor proxy (optional) — baked into the SPA at build time.
+        VITE_AI_ENDPOINT: ${VITE_AI_ENDPOINT:-}
+        VITE_AI_PROVIDER: ${VITE_AI_PROVIDER:-gemini}
     restart: unless-stopped
     depends_on:
       app:

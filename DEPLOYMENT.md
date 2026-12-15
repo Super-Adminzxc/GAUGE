@@ -94,6 +94,9 @@ for `app` to report healthy before starting.
 | `SANCTUM_STATEFUL_DOMAINS` | *(empty)* | Comma-separated host(s) of the SPA. **Set this to your domain** (must match `APP_URL`'s host), e.g. `gauge.example.com`. |
 | `ZAP_ALLOW_PRIVATE` | `false` | Allow scanning loopback/private/reserved targets (dev only). |
 | `ZAP_ALLOW_ACTIVE` | `false` | Allow ZAP **Full** (active) scans. Keep off unless explicitly authorized. |
+| `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENROUTER_API_KEY` / `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` | *(empty)* | AI assessor provider keys (optional). Held server-side; never shipped to the browser. |
+| `VITE_AI_ENDPOINT` | *(empty)* | Point the SPA at the backend proxy, e.g. `/api/v1/ai/analyze`. Requires an `web` image rebuild. |
+| `VITE_AI_PROVIDER` | `gemini` | Which provider the proxy routes to (`gemini` / `groq` / `openrouter` / `openai` / `deepseek`). |
 
 > `SESSION_SECURE_COOKIE` and `ZAP_ALLOW_*` accept `true`/`false` and are
 > coerced correctly by Laravel's `env()` helper.
@@ -190,10 +193,13 @@ out schema changes is just `migrate` (via the entrypoint) or a rebuild.
 
 ## 10. Optional features
 
-- **AI assessor** is off by default. It is only enabled when the frontend is
-  built with `VITE_AI_*` variables. The recommended backend-proxy endpoint is not
-  yet implemented, and the direct-browser mode exposes your key, so it is
-  local-demo only. The UI clearly says "AI not configured" until then.
+- **AI assessor** is off by default. The production-safe mode is the backend
+  proxy (`POST /api/v1/ai/analyze`), which calls the provider server-side so no
+  key reaches the browser. To enable it: set the provider key(s) in `.env`
+  (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, …), then set
+  `VITE_AI_ENDPOINT=/api/v1/ai/analyze` and `VITE_AI_PROVIDER`, and rebuild the
+  `web` image. The direct-browser mode (keys in `frontend/.env`) is local-demo
+  only. The UI says "AI not configured" until either mode is enabled.
 
 ---
 

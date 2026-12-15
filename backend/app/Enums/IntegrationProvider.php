@@ -9,6 +9,8 @@ enum IntegrationProvider: string
     case Burp = 'burp';
     case Nuclei = 'nuclei';
     case Gemini = 'gemini';
+    case Groq = 'groq';
+    case OpenRouter = 'openrouter';
     case OpenAi = 'openai';
     case DeepSeek = 'deepseek';
 }

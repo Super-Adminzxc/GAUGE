@@ -55,6 +55,8 @@ export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   json?: unknown;
   headers?: Record<string, string>;
+  /** Abort the request after this many milliseconds (optional). */
+  timeout?: number;
 }
 
 function errorMessage(data: unknown, fallback: string): string {
@@ -107,25 +109,40 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
     init.body = JSON.stringify(options.json);
   }
 
-  const response = await fetch(apiUrl(path), init);
-  const text = await response.text();
+  const controller = options.timeout ? new AbortController() : undefined;
+  const timer = options.timeout ? setTimeout(() => controller?.abort(), options.timeout) : undefined;
 
-  let data: unknown = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = text;
+  try {
+    const response = await fetch(apiUrl(path), {
+      ...init,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    const text = await response.text();
+
+    let data: unknown = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = text;
+      }
     }
-  }
 
-  if (!response.ok) {
-    throw new ApiError(
-      errorMessage(data, `Request failed (${response.status} ${response.statusText}).`),
-      response.status,
-      validationErrors(data),
-    );
-  }
+    if (!response.ok) {
+      throw new ApiError(
+        errorMessage(data, `Request failed (${response.status} ${response.statusText}).`),
+        response.status,
+        validationErrors(data),
+      );
+    }
 
-  return data as T;
+    return data as T;
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('The request timed out. Check your connection and try again.');
+    }
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

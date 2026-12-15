@@ -180,10 +180,15 @@ Both scanners create **Pending** findings only; human verification, scoring, and
 
 | Mode | Env vars | Use |
 |---|---|---|
-| Backend proxy (recommended) | `VITE_AI_ENDPOINT` (+ optional `VITE_AI_MODEL`) | A backend holds the key and returns structured JSON. No key in the browser. |
-| Direct browser call | `VITE_AI_PROVIDER` + `VITE_AI_API_KEY` (+ optional `VITE_AI_MODEL`/`VITE_AI_BASE_URL`) | Local demo only — the key is visible to the browser. |
+| Backend proxy (recommended) | `VITE_AI_ENDPOINT` + `VITE_AI_PROVIDER` (+ optional `VITE_AI_MODEL`) | The Laravel endpoint `POST /api/v1/ai/analyze` holds the provider key and calls the provider server-side. No key in the browser. |
+| Direct browser call | `VITE_AI_PROVIDER` + a per-provider `VITE_*_API_KEY` (+ optional `VITE_AI_MODEL`/`VITE_AI_BASE_URL`) | Local demo only — the key is visible to the browser. |
 
-Supported providers: `gemini`, `openai`, `deepseek` (OpenAI-compatible). Copy `frontend/.env.example` to `frontend/.env` to configure. When neither mode is set, the AI buttons are disabled and the UI states that AI is not configured.
+Supported providers: `gemini`, `groq`, `openrouter`, `openai`, `deepseek` (all but Gemini are OpenAI-compatible).
+
+- **Backend proxy**: set the provider key(s) in `backend/.env` (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, …) and point the frontend at `VITE_AI_ENDPOINT=/api/v1/ai/analyze`. This is the production-safe mode.
+- **Direct mode**: copy `frontend/.env.example` to `frontend/.env`, set `VITE_AI_PROVIDER`, and paste the matching `VITE_*_API_KEY`. All keys may be stored at once; switch providers in the app (**Settings → Preferences → AI assessor**, or the dropdown in the AI panel) without rebuilding.
+
+When neither mode is configured, the AI buttons are disabled and the UI states that AI is not configured.
 
 Two advisory actions are available from a finding: **AI interpretation** (explanation, technical meaning, impact, checks to perform, limitations) and **AI remediation** (actions, approach, priority and reason, post-fix checks). Both are always labeled *not verified*; neither changes a finding's status or the posture score.
 

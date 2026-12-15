@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AiAnalysisController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Auth\InvitationController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
@@ -48,6 +49,10 @@ Route::prefix('v1')->group(function (): void {
         Route::put('/workspace-data', [WorkspaceDataController::class, 'update'])
             ->middleware('permission:workspace.view')
             ->name('workspace-data.update');
+
+        Route::post('/ai/analyze', [AiAnalysisController::class, 'analyze'])
+            ->middleware(['permission:ai.run', 'throttle:30,1'])
+            ->name('ai.analyze');
 
         Route::get('/health', [ScanController::class, 'health'])
             ->middleware('permission:scans.view');

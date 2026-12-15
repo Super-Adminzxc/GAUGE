@@ -9,6 +9,7 @@ import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { EvidenceViewer } from '../components/EvidenceViewer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DetailDialog } from '../components/DetailDialog';
+import { AiProviderSelect } from '../components/AiProviderSelect';
 import { useAppStore } from '../../store/AppStore';
 import { plainText } from '../../lib/text';
 import { SEVERITIES, STATUSES, SOURCES, type Finding, type RemediationStatus, type Severity, type Status } from '../../types';
@@ -242,7 +243,10 @@ export function Findings() {
                     <h3 className="ai-title">
                       <Sparkles size={14} aria-hidden="true" /> AI interpretation · not verified
                     </h3>
-                    <span className="ai-meta mono">{ai.configured ? `${ai.mode === 'proxy' ? 'proxy' : ai.provider} · ${ai.model}` : 'not configured'}</span>
+                    <div className="ai-head-controls">
+                      <AiProviderSelect />
+                      <span className="ai-meta mono">{ai.configured ? ai.model : 'not configured'}</span>
+                    </div>
                   </div>
                   {selected.aiAnalysis ? (
                     <>
@@ -264,7 +268,7 @@ export function Findings() {
                   ) : selected.ai ? (
                     <p className="ai-body">{selected.ai}</p>
                   ) : (
-                    <p className="ai-body">No AI interpretation yet. AI only explains the scanner evidence; it never confirms a finding.</p>
+                    <p className="ai-body">No AI interpretation yet. Use “Run AI analysis” below to generate one — AI explains scanner evidence and never confirms a finding.</p>
                   )}
                   <div className="verdict-actions">
                     <button type="button" className="btn btn-outlined" disabled={!canMutate || !ai.configured || aiBusy !== null} onClick={analyzeWithAi}>
@@ -272,7 +276,7 @@ export function Findings() {
                     </button>
                   </div>
                   {!ai.configured ? (
-                    <p className="muted mono ai-config-hint">AI is not configured. Set VITE_AI_PROVIDER + VITE_AI_API_KEY (local demo) or VITE_AI_ENDPOINT (backend proxy) in frontend/.env.</p>
+                    <p className="muted mono ai-config-hint">AI is not configured. Set VITE_AI_ENDPOINT (backend proxy) or VITE_AI_PROVIDER + the matching VITE_*_API_KEY (local demo) in frontend/.env.</p>
                   ) : null}
                   {ai.warning ? <p className="muted mono ai-config-hint">{ai.warning}</p> : null}
                 </div>
@@ -319,7 +323,7 @@ export function Findings() {
                       <p className="ai-meta mono">Model {selected.aiModel ?? '—'} · generated {selected.aiGeneratedAt ?? '—'} · advisory only</p>
                     </>
                   ) : (
-                    <p className="ai-body">No AI remediation yet. The scanner's own solution above is preserved separately.</p>
+                    <p className="ai-body">No AI remediation yet. Use “Suggest remediation” below to generate one — the scanner's own solution above is preserved separately.</p>
                   )}
                   <div className="verdict-actions">
                     <button type="button" className="btn btn-outlined" disabled={!canMutate || !ai.configured || aiBusy !== null} onClick={suggestAiRemediation}>

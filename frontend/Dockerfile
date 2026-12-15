@@ -14,6 +14,14 @@ COPY package.json package-lock.json ./
 RUN npm ci || npm install
 
 COPY . .
+
+# AI assessor (optional). These become `import.meta.env.VITE_*` at build time.
+# Leave VITE_AI_ENDPOINT empty to keep the AI assessor disabled.
+ARG VITE_AI_ENDPOINT=
+ARG VITE_AI_PROVIDER=gemini
+ENV VITE_AI_ENDPOINT=$VITE_AI_ENDPOINT \
+    VITE_AI_PROVIDER=$VITE_AI_PROVIDER
+
 RUN npm run build
 
 ###############################################################################

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { extractJson, runAi, sanitiseFinding } from './ai';
+import { extractJson, getAiConfig, getPreferredProvider, runAi, sanitiseFinding, setPreferredProvider } from './ai';
+import { apiFetch } from './api';
 import type { Finding } from '../types';
+
+vi.mock('./api', () => ({
+  apiFetch: vi.fn(),
+}));
+
+const mockedApiFetch = vi.mocked(apiFetch);
 
 const finding: Finding = {
   id: 'F-001',
@@ -63,6 +70,7 @@ describe('extractJson', () => {
 
 describe('runAi', () => {
   afterEach(() => {
+    mockedApiFetch.mockReset();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -76,7 +84,7 @@ describe('runAi', () => {
 
   it('calls Gemini and normalises the structured interpretation', async () => {
     vi.stubEnv('VITE_AI_PROVIDER', 'gemini');
-    vi.stubEnv('VITE_AI_API_KEY', 'test-key');
+    vi.stubEnv('VITE_GEMINI_API_KEY', 'test-key');
     vi.stubEnv('VITE_AI_MODEL', 'gemini-test');
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -109,11 +117,11 @@ describe('runAi', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('unwraps a proxy-style remediation payload', async () => {
-    vi.stubEnv('VITE_AI_ENDPOINT', 'https://proxy.test/ai');
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
+  it('relays a remediation prompt through the backend proxy', async () => {
+    vi.stubEnv('VITE_AI_ENDPOINT', '/api/v1/ai/analyze');
+    vi.stubEnv('VITE_AI_PROVIDER', 'groq');
+    mockedApiFetch.mockResolvedValue({
+      text: JSON.stringify({
         remediation: {
           actions: ['Use parameterized queries'],
           approach: 'Prepared statements',
@@ -124,10 +132,76 @@ describe('runAi', () => {
         },
       }),
     });
-    vi.stubGlobal('fetch', fetchMock);
 
     const result = await runAi('remediate', finding);
     expect(result.remediation?.priority).toBe('High');
     expect(result.remediation?.actions).toEqual(['Use parameterized queries']);
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      '/api/v1/ai/analyze',
+      expect.objectContaining({
+        method: 'POST',
+        json: expect.objectContaining({ task: 'remediate', provider: 'groq', model: 'llama-3.3-70b-versatile' }),
+      }),
+    );
+  });
+});
+
+describe('getAiConfig', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('resolves the per-provider key and default model for Groq', () => {
+    vi.stubEnv('VITE_AI_ENDPOINT', '');
+    vi.stubEnv('VITE_AI_PROVIDER', 'groq');
+    vi.stubEnv('VITE_GROQ_API_KEY', 'gsk-test');
+
+    const cfg = getAiConfig();
+    expect(cfg.mode).toBe('direct');
+    expect(cfg.provider).toBe('groq');
+    expect(cfg.apiKey).toBe('gsk-test');
+    expect(cfg.model).toBe('llama-3.3-70b-versatile');
+    expect(cfg.baseUrl).toBe('https://api.groq.com/openai/v1');
+  });
+
+  it('resolves the per-provider key and default model for OpenRouter', () => {
+    vi.stubEnv('VITE_AI_ENDPOINT', '');
+    vi.stubEnv('VITE_AI_PROVIDER', 'openrouter');
+    vi.stubEnv('VITE_OPENROUTER_API_KEY', 'sk-or-test');
+
+    const cfg = getAiConfig();
+    expect(cfg.mode).toBe('direct');
+    expect(cfg.provider).toBe('openrouter');
+    expect(cfg.apiKey).toBe('sk-or-test');
+    expect(cfg.model).toBe('openai/gpt-4o-mini');
+    expect(cfg.baseUrl).toBe('https://openrouter.ai/api/v1');
+  });
+});
+
+describe('preferred provider', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('persists the chosen provider and falls back to env when unset', () => {
+    vi.stubEnv('VITE_AI_PROVIDER', '');
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+      },
+    });
+
+    expect(getPreferredProvider()).toBe('gemini');
+
+    setPreferredProvider('groq');
+    expect(getPreferredProvider()).toBe('groq');
+
+    setPreferredProvider('openrouter');
+    expect(getPreferredProvider()).toBe('openrouter');
   });
 });

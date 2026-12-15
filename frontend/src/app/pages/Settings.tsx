@@ -8,6 +8,7 @@ import { useAppStore } from '../../store/AppStore';
 import { useSession } from '../../auth/SessionContext';
 import { ApiError } from '../../lib/api';
 import { setCollapsedPreference } from '../AppShell';
+import { AiProviderSelect } from '../components/AiProviderSelect';
 import type { ActivityEntry } from '../../types';
 
 const DENSITY_KEY = 'gauge.table.density';
@@ -219,6 +220,12 @@ function PreferencesTab() {
         />
         Sidebar collapsed
       </label>
+
+      <h2 className="panel-title" style={{ marginTop: '1.5rem' }}>
+        AI assessor
+      </h2>
+      <p className="muted">Choose which AI provider is used for analysis and remediation. Keys are set in the environment.</p>
+      <AiProviderSelect label="Provider" />
     </div>
   );
 }
