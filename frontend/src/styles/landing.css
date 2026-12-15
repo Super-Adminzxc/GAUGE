@@ -843,9 +843,10 @@ html {
   border-radius: var(--radius);
   padding: 1.5rem;
   background: var(--bg);
+  transition: border-color 0.25s ease-in;
 }
 
-.compare-ai {
+.compare-card:hover {
   border-style: dashed;
   border-color: var(--ai-border);
 }
@@ -854,9 +855,11 @@ html {
   margin: 0 0 0.75rem;
   font-size: 16px;
   font-weight: 600;
+  color: var(--text);
+  transition: color 0.25s ease-in;
 }
 
-.compare-title-ai {
+.compare-card:hover .compare-title {
   color: var(--ai);
 }
 
@@ -904,7 +907,7 @@ html {
   margin: 0 0 0.5rem;
   font-size: 18px;
   font-weight: 500;
-  color: var(--accent);
+  color: var(--text);
 }
 
 .integration-role {
@@ -970,16 +973,15 @@ html {
 }
 
 .report-confirmed {
-  border-color: var(--high);
+  border-color: var(--accent);
 }
 
 .report-rejected {
-  border-color: var(--text-3);
+  border-color: var(--high);
 }
 
 .report-unverified {
-  border-style: dashed;
-  border-color: var(--accent);
+  border-color: var(--text-3);
 }
 
 /* ============ 10. Ethical testing ============ */
@@ -1323,5 +1325,62 @@ body { background: transparent; }
     z-index: 18;
     cursor: default;
   }
+}
+
+/* ============ Shared landing card hover ============ */
+.overview-card,
+.how-item,
+.cap-card,
+.timeline-step,
+.integration-card,
+.report-list,
+.report-col,
+.faq-item {
+  transition: border-color 0.25s ease-in;
+}
+
+.how-item {
+  outline: 1px dashed transparent;
+  outline-offset: -1px;
+  transition: border-color 0.25s ease-in, outline-color 0.25s ease-in;
+}
+
+.overview-card:hover,
+.cap-card:hover,
+.timeline-step:hover,
+.integration-card:hover,
+.report-list:hover,
+.report-col:hover,
+.faq-item:hover {
+  border-style: dashed;
+  border-color: var(--ai-border);
+}
+
+.how-item:hover {
+  outline-color: var(--ai-border);
+}
+
+.overview-card-title,
+.how-name,
+.cap-title,
+.timeline-title,
+.integration-name,
+.report-col-title,
+.faq-trigger {
+  transition: color 0.25s ease-in;
+}
+
+.faq-trigger {
+  transition: color 0.25s ease-in, background-color 0.25s ease-in;
+}
+
+.overview-card:hover .overview-card-title,
+.how-item:hover .how-name,
+.cap-card:hover .cap-title,
+.timeline-step:hover .timeline-title,
+.integration-card:hover .integration-name,
+.report-col:hover .report-col-title,
+.faq-item:hover .faq-trigger {
+  color: var(--ai);
 }
 

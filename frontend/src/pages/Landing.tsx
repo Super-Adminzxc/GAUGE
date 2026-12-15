@@ -381,8 +381,8 @@ export function Landing() {
             </Reveal>
 
             <Reveal className="compare-grid">
-              <div className="compare-card compare-ai">
-                <h3 className="compare-title compare-title-ai">What the AI does</h3>
+              <div className="compare-card">
+                <h3 className="compare-title">What the AI does</h3>
                 <ul className="compare-list">
                   <li>Explains each alert in plain language</li>
                   <li>Summarizes likely impact</li>
