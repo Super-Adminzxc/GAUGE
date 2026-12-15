@@ -705,9 +705,13 @@
 .data-table th,
 .data-table td {
   text-align: left;
-  padding: 0.5rem 0.625rem;
+  padding: 0.4rem 0.5rem;
   border-bottom: 1px solid var(--line);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: top;
+  line-height: 1.35;
 }
 .data-table th {
   color: var(--text-3);
@@ -718,14 +722,27 @@
 .data-table td {
   color: var(--text-2);
 }
-/* Long endpoints/URLs wrap instead of widening the table. */
-.data-table td.cell-wrap {
-  white-space: normal;
+.data-table td.cell-nowrap {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.cell-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   overflow-wrap: anywhere;
   word-break: break-word;
-  vertical-align: top;
-  min-width: 12rem;
-  max-width: 28rem;
+}
+.cell-clamp-2 {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.cell-clamp-3 {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 .data-table tr.row-clickable {
   cursor: pointer;

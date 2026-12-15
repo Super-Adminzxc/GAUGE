@@ -46,8 +46,8 @@ function BarChart({ data }: { data: { label: string; count: number }[] }) {
 }
 
 const countCols: Column<{ label: string; count: number }>[] = [
-  { key: 'label', header: 'Category', render: (r) => r.label },
-  { key: 'count', header: 'Count', render: (r) => <span className="mono">{r.count}</span> },
+  { key: 'label', header: 'Category', render: (r) => r.label, lines: 2 },
+  { key: 'count', header: 'Count', render: (r) => <span className="mono">{r.count}</span>, nowrap: true },
 ];
 
 export function Overview() {
@@ -286,7 +286,7 @@ export function Overview() {
 }
 
 const historyCols: Column<{ date: string; score: number }>[] = [
-  { key: 'date', header: 'When', render: (r) => <span className="mono">{r.date}</span> },
-  { key: 'score', header: 'Score', render: (r) => <span className="mono">{r.score}</span> },
+  { key: 'date', header: 'When', render: (r) => <span className="mono">{r.date}</span>, nowrap: true },
+  { key: 'score', header: 'Score', render: (r) => <span className="mono">{r.score}</span>, nowrap: true },
   { key: 'band', header: 'Band', render: (r) => scoreBand(r.score) },
 ];

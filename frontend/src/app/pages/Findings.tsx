@@ -86,14 +86,14 @@ export function Findings() {
   const assessmentName = (id: string) => assessments.find((a) => a.id === id)?.name ?? '—';
 
   const columns: Column<Finding>[] = [
-    { key: 'id', header: 'ID', render: (f) => <span className="mono">{f.id}</span> },
-    { key: 'title', header: 'Title', render: (f) => f.title },
+    { key: 'id', header: 'ID', render: (f) => <span className="mono">{f.id}</span>, nowrap: true },
+    { key: 'title', header: 'Title', render: (f) => <span title={f.title}>{f.title}</span>, lines: 2 },
     { key: 'severity', header: 'Severity', render: (f) => <SeverityBadge severity={f.severity} /> },
     { key: 'status', header: 'Status', render: (f) => <StatusBadge status={f.status} /> },
-    { key: 'endpoint', header: 'Endpoint', render: (f) => <span className="mono">{f.endpoint}</span>, wrap: true },
+    { key: 'endpoint', header: 'Endpoint', render: (f) => <span className="mono" title={f.endpoint}>{f.endpoint}</span>, lines: 2 },
     { key: 'source', header: 'Source', render: (f) => f.source },
-    { key: 'assessment', header: 'Assessment', render: (f) => assessmentName(f.assessmentId) },
-    { key: 'date', header: 'Date', render: (f) => <span className="mono">{f.date}</span> },
+    { key: 'assessment', header: 'Assessment', render: (f) => assessmentName(f.assessmentId), lines: 2 },
+    { key: 'date', header: 'Date', render: (f) => <span className="mono">{f.date}</span>, nowrap: true },
   ];
 
   async function analyzeWithAi() {

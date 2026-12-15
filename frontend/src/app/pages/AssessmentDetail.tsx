@@ -147,9 +147,9 @@ function ScopeTab({ assessment }: { assessment: Assessment }) {
   }
 
   const cols: Column<Target>[] = [
-    { key: 'name', header: 'Target', render: (t) => t.name },
-    { key: 'domain', header: 'Domain', render: (t) => <span className="mono">{t.domain}</span> },
-    { key: 'ips', header: 'Authorized IPs', render: (t) => <span className="mono">{t.authorizedIps.join(', ')}</span> },
+    { key: 'name', header: 'Target', render: (t) => t.name, lines: 2 },
+    { key: 'domain', header: 'Domain', render: (t) => <span className="mono">{t.domain}</span>, lines: 2 },
+    { key: 'ips', header: 'Authorized IPs', render: (t) => <span className="mono" title={t.authorizedIps.join(', ')}>{t.authorizedIps.join(', ')}</span>, lines: 2 },
     {
       key: 'auth',
       header: 'Authorization',
@@ -226,12 +226,12 @@ function ReconTab({ assessment }: { assessment: Assessment }) {
   const ports = rows.filter((r) => r.kind === 'port');
 
   const portCols: Column<ReconEntry>[] = [
-    { key: 'host', header: 'Host', render: (r) => <span className="mono">{r.host}</span> },
-    { key: 'port', header: 'Port', render: (r) => <span className="mono">{r.port}</span> },
-    { key: 'protocol', header: 'Protocol', render: (r) => <span className="mono">{r.protocol}</span> },
-    { key: 'service', header: 'Service', render: (r) => r.service },
-    { key: 'version', header: 'Version', render: (r) => <span className="mono">{r.version ? `${r.product ?? ''} ${r.version}`.trim() : r.product ?? '—'}</span> },
-    { key: 'state', header: 'State', render: (r) => r.state },
+    { key: 'host', header: 'Host', render: (r) => <span className="mono">{r.host}</span>, lines: 2 },
+    { key: 'port', header: 'Port', render: (r) => <span className="mono">{r.port}</span>, nowrap: true },
+    { key: 'protocol', header: 'Protocol', render: (r) => <span className="mono">{r.protocol}</span>, nowrap: true },
+    { key: 'service', header: 'Service', render: (r) => r.service, lines: 2 },
+    { key: 'version', header: 'Version', render: (r) => <span className="mono" title={r.version ? `${r.product ?? ''} ${r.version}`.trim() : r.product ?? '—'}>{r.version ? `${r.product ?? ''} ${r.version}`.trim() : r.product ?? '—'}</span>, lines: 2 },
+    { key: 'state', header: 'State', render: (r) => r.state, nowrap: true },
   ];
 
   return (
@@ -280,10 +280,10 @@ function ScansTab({ assessment }: { assessment: Assessment }) {
   const rows = scans.filter((s) => s.assessmentId === assessment.id);
 
   const cols: Column<typeof rows[number]>[] = [
-    { key: 'id', header: 'ID', render: (s) => <span className="mono">{s.id}</span> },
+    { key: 'id', header: 'ID', render: (s) => <span className="mono">{s.id}</span>, nowrap: true },
     { key: 'tool', header: 'Tool', render: (s) => s.tool },
-    { key: 'file', header: 'Source file', render: (s) => <span className="mono">{s.sourceFile}</span> },
-    { key: 'importedAt', header: 'Imported at', render: (s) => <span className="mono">{s.importedAt}</span> },
+    { key: 'file', header: 'Source file', render: (s) => <span className="mono" title={s.sourceFile}>{s.sourceFile}</span>, lines: 2 },
+    { key: 'importedAt', header: 'Imported at', render: (s) => <span className="mono">{s.importedAt}</span>, nowrap: true },
     {
       key: 'counts',
       header: 'Counts',
@@ -292,6 +292,7 @@ function ScansTab({ assessment }: { assessment: Assessment }) {
           {s.tool === 'OWASP ZAP' ? `${s.alertCount} alerts · ${s.findingCount} findings` : `${s.hostCount} hosts · ${s.openPortCount} open ports`}
         </span>
       ),
+      lines: 2,
     },
   ];
 
@@ -417,8 +418,8 @@ function FindingsTab({ assessment }: { assessment: Assessment }) {
   const rows = findings.filter((f) => f.assessmentId === assessment.id);
 
   const cols: Column<typeof rows[number]>[] = [
-    { key: 'id', header: 'ID', render: (f) => <span className="mono">{f.id}</span> },
-    { key: 'title', header: 'Title', render: (f) => f.title },
+    { key: 'id', header: 'ID', render: (f) => <span className="mono">{f.id}</span>, nowrap: true },
+    { key: 'title', header: 'Title', render: (f) => <span title={f.title}>{f.title}</span>, lines: 2 },
     { key: 'severity', header: 'Severity', render: (f) => <SeverityBadge severity={f.severity} /> },
     { key: 'status', header: 'Status', render: (f) => <StatusBadge status={f.status} /> },
     { key: 'source', header: 'Source', render: (f) => f.source },

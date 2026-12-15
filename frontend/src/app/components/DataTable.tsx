@@ -6,8 +6,10 @@ export interface Column<T> {
   render: (row: T) => ReactNode;
   /** sortable accessor */
   sortValue?: (row: T) => string | number;
-  /** Let long values wrap instead of forcing horizontal table scroll. */
-  wrap?: boolean;
+  /** Keep short values such as IDs and dates on one line. */
+  nowrap?: boolean;
+  /** Clamp long text to at most N lines; full text remains available in the detail popup. */
+  lines?: 2 | 3;
 }
 
 interface DataTableProps<T> {
@@ -15,7 +17,7 @@ interface DataTableProps<T> {
   rows: T[];
   rowKey: (row: T) => string;
   empty?: ReactNode;
-  /** wide tables scroll inside their own container */
+  /** Optional row click handler. */
   onRowClick?: (row: T) => void;
 }
 
@@ -23,7 +25,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest('a, button, input, select, textarea, label, summary'));
 }
 
-/** Reusable table. Wide tables scroll inside their own container. */
+/** Reusable table. Text wraps and long columns can be clamped to keep tables compact. */
 export function DataTable<T>({ columns, rows, rowKey, empty, onRowClick }: DataTableProps<T>) {
   if (rows.length === 0) {
     return <>{empty ?? null}</>;
@@ -67,8 +69,11 @@ export function DataTable<T>({ columns, rows, rowKey, empty, onRowClick }: DataT
               className={onRowClick ? 'row-clickable' : undefined}
             >
               {columns.map((c) => (
-                <td key={c.key} className={c.wrap ? 'cell-wrap' : undefined}>
-                  {c.render(row)}
+                <td
+                  key={c.key}
+                  className={c.nowrap ? 'cell-nowrap' : undefined}
+                >
+                  {c.lines ? <div className={`cell-clamp cell-clamp-${c.lines}`}>{c.render(row)}</div> : c.render(row)}
                 </td>
               ))}
             </tr>

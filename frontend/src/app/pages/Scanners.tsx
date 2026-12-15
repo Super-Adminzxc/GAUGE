@@ -55,14 +55,15 @@ export function Scanners() {
 
   const cols: Column<Scan>[] = [
     { key: 'tool', header: 'Tool', render: (s) => s.tool },
-    { key: 'assessment', header: 'Assessment', render: (s) => assessments.find((a) => a.id === s.assessmentId)?.name ?? '—' },
-    { key: 'target', header: 'Target', render: (s) => s.targetName },
-    { key: 'file', header: 'Source file', render: (s) => <span className="mono">{s.sourceFile}</span> },
-    { key: 'importedAt', header: 'Imported at', render: (s) => <span className="mono">{s.importedAt}</span> },
+    { key: 'assessment', header: 'Assessment', render: (s) => assessments.find((a) => a.id === s.assessmentId)?.name ?? '—', lines: 2 },
+    { key: 'target', header: 'Target', render: (s) => s.targetName, lines: 2 },
+    { key: 'file', header: 'Source file', render: (s) => <span className="mono" title={s.sourceFile}>{s.sourceFile}</span>, lines: 2 },
+    { key: 'importedAt', header: 'Imported at', render: (s) => <span className="mono">{s.importedAt}</span>, nowrap: true },
     {
       key: 'counts',
       header: 'Counts',
       render: (s) => <span className="mono">{s.tool === 'OWASP ZAP' ? `${s.alertCount} alerts · ${s.findingCount} findings` : `${s.hostCount} hosts · ${s.openPortCount} open ports`}</span>,
+      lines: 2,
     },
   ];
 

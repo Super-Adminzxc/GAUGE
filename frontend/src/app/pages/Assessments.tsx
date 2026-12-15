@@ -45,12 +45,12 @@ export function Assessments() {
   const findingCount = (a: Assessment) => findings.filter((f) => f.assessmentId === a.id).length;
 
   const columns: Column<Assessment>[] = [
-    { key: 'name', header: 'Name', render: (a) => <Link to={`/app/assessments/${a.id}`}>{a.name}</Link> },
-    { key: 'target', header: 'Target', render: (a) => targetName(a) },
+    { key: 'name', header: 'Name', render: (a) => <Link to={`/app/assessments/${a.id}`} title={a.name}>{a.name}</Link>, lines: 2 },
+    { key: 'target', header: 'Target', render: (a) => targetName(a), lines: 2 },
     { key: 'status', header: 'Status', render: (a) => <span className={`chip ${STATUS_CLASS[a.status]}`}>{a.status}</span> },
-    { key: 'findings', header: 'Findings', render: (a) => <span className="mono">{findingCount(a)}</span> },
-    { key: 'created', header: 'Created', render: (a) => <span className="mono">{a.created}</span> },
-    { key: 'updated', header: 'Updated', render: (a) => <span className="mono">{a.updated}</span> },
+    { key: 'findings', header: 'Findings', render: (a) => <span className="mono">{findingCount(a)}</span>, nowrap: true },
+    { key: 'created', header: 'Created', render: (a) => <span className="mono">{a.created}</span>, nowrap: true },
+    { key: 'updated', header: 'Updated', render: (a) => <span className="mono">{a.updated}</span>, nowrap: true },
     {
       key: 'actions',
       header: 'Actions',

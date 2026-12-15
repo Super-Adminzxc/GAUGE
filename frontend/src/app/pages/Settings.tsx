@@ -243,10 +243,10 @@ function ActivityTab() {
   }, [activity, search, user, action]);
 
   const columns: Column<ActivityEntry>[] = [
-    { key: 'time', header: 'Time', render: (a) => <span className="mono">{a.time}</span> },
+    { key: 'time', header: 'Time', render: (a) => <span className="mono">{a.time}</span>, nowrap: true },
     { key: 'user', header: 'User', render: (a) => a.user },
-    { key: 'action', header: 'Action', render: (a) => a.action },
-    { key: 'object', header: 'Object', render: (a) => <span className="mono">{a.object}</span> },
+    { key: 'action', header: 'Action', render: (a) => a.action, lines: 2 },
+    { key: 'object', header: 'Object', render: (a) => <span className="mono" title={a.object}>{a.object}</span>, lines: 2 },
   ];
 
   return (
