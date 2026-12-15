@@ -5,6 +5,7 @@ import { PageHeader } from '../components/PageHeader';
 import { DataTable, type Column } from '../components/DataTable';
 import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { EvidenceViewer } from '../components/EvidenceViewer';
+import { DetailDialog } from '../components/DetailDialog';
 import { LiveScanDialog } from '../components/LiveScanDialog';
 import { LiveNmapDialog } from '../components/LiveNmapDialog';
 import { Badge } from '../components/badges';
@@ -157,24 +158,29 @@ export function Scanners() {
       </section>
 
       {selectedScan ? (
-        <section className="panel" aria-labelledby="scan-detail-title">
-          <h2 id="scan-detail-title" className="panel-title">Scan {selectedScan.id}</h2>
+        <DetailDialog
+          title={`Scan ${selectedScan.id}`}
+          eyebrow={<Badge>{selectedScan.tool}</Badge>}
+          description={`${assessments.find((a) => a.id === selectedScan.assessmentId)?.name ?? '—'} · ${selectedScan.targetName}`}
+          footer={
+            selectedScan.tool === 'OWASP ZAP' ? (
+              <Link className="btn btn-outlined" to="/app/findings"><ShieldX size={16} aria-hidden="true" /> View findings</Link>
+            ) : (
+              <Link className="btn btn-outlined" to={`/app/assessments/${selectedScan.assessmentId}`}>View recon</Link>
+            )
+          }
+          onClose={() => setSelectedScanId(null)}
+        >
           <dl className="side-list">
             <div><dt>Tool</dt><dd>{selectedScan.tool}</dd></div>
             <div><dt>Target</dt><dd>{selectedScan.targetName}</dd></div>
             <div><dt>Source file</dt><dd className="mono">{selectedScan.sourceFile}</dd></div>
             <div><dt>Imported at</dt><dd className="mono">{selectedScan.importedAt}</dd></div>
+            <div><dt>Counts</dt><dd className="mono">{selectedScan.tool === 'OWASP ZAP' ? `${selectedScan.alertCount} alerts · ${selectedScan.findingCount} findings` : `${selectedScan.hostCount} hosts · ${selectedScan.openPortCount} open ports`}</dd></div>
           </dl>
-          <div className="verdict-actions">
-            {selectedScan.tool === 'OWASP ZAP' ? (
-              <Link className="btn btn-outlined" to="/app/findings"><ShieldX size={16} aria-hidden="true" /> View findings</Link>
-            ) : (
-              <Link className="btn btn-outlined" to={`/app/assessments/${selectedScan.assessmentId}`}>View recon</Link>
-            )}
-          </div>
           <h3 className="block-label">Raw output (preserved)</h3>
           <EvidenceViewer evidence={selectedScan.rawOutput} />
-        </section>
+        </DetailDialog>
       ) : null}
 
       {importTool ? (

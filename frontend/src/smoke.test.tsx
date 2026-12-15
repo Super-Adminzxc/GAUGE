@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { SessionProvider } from './auth/SessionContext';
 import type { AuthSession } from './auth/types';
@@ -122,5 +122,81 @@ describe('smoke: every route renders', () => {
   it('old routes redirect', async () => {
     await renderRoute('/app/scans');
     expect(screen.getByRole('heading', { level: 1, name: 'Scanners' })).toBeTruthy();
+  });
+});
+
+const DETAIL_WORKSPACE = {
+  assessments: [
+    {
+      id: 'A-001',
+      name: 'Test assessment',
+      targetId: null,
+      status: 'Draft',
+      created: '2026-12-15',
+      updated: '2026-12-15',
+      assessor: 'Test Assessor',
+    },
+  ],
+  findings: [
+    {
+      id: 'F-001',
+      assessmentId: 'A-001',
+      severity: 'High',
+      status: 'Pending',
+      title: 'Test finding',
+      endpoint: 'GET /test',
+      source: 'OWASP ZAP',
+      date: '2026-12-15',
+      evidence: '<p>Evidence for the finding.</p>',
+      ai: '',
+      fix: 'Apply the fix.',
+    },
+  ],
+  scans: [
+    {
+      id: 'S-001',
+      assessmentId: 'A-001',
+      targetName: 'Test target',
+      tool: 'OWASP ZAP',
+      status: 'completed',
+      sourceFile: 'zap-report.json',
+      importedAt: '2026-12-15 10:00',
+      alertCount: 1,
+      findingCount: 1,
+      hostCount: 0,
+      openPortCount: 0,
+      rawOutput: '{"site": []}',
+    },
+  ],
+};
+
+describe('clickable table rows open detail dialogs', () => {
+  beforeEach(async () => {
+    cleanup();
+    await repository.clear();
+    await repository.importWorkspace(JSON.stringify(DETAIL_WORKSPACE));
+  });
+
+  it('opens a finding detail dialog instead of an inline panel', async () => {
+    await renderRoute('/app/findings');
+
+    fireEvent.click(screen.getByText('Test finding'));
+
+    const dialog = screen.getByRole('dialog', { name: 'Test finding' });
+    expect(dialog.textContent).toContain('Description (scanner)');
+    expect(dialog.textContent).toContain('Evidence for the finding.');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('opens a scan detail dialog from scan history', async () => {
+    await renderRoute('/app/scanners');
+
+    fireEvent.click(screen.getByText('zap-report.json'));
+
+    const dialog = screen.getByRole('dialog', { name: 'Scan S-001' });
+    expect(dialog.textContent).toContain('Raw output (preserved)');
+    expect(dialog.textContent).toContain('View findings');
   });
 });

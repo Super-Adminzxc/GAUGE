@@ -31,6 +31,7 @@ export function ConfirmDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const onCancelRef = useRef(onCancel);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
 
   // Keep the Escape handler current without re-running the focus effect below.
   // Re-running it on every parent render is what stole focus from form inputs.
@@ -40,6 +41,7 @@ export function ConfirmDialog({
 
   useEffect(() => {
     if (!open) return;
+    restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const firstField = dialogRef.current?.querySelector<HTMLElement>(
       'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable="true"]',
     );
@@ -48,7 +50,10 @@ export function ConfirmDialog({
       if (e.key === 'Escape') onCancelRef.current();
     }
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      restoreFocusRef.current?.focus();
+    };
   }, [open]);
 
   if (!open) return null;

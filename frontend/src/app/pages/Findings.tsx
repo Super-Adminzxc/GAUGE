@@ -8,6 +8,7 @@ import { FilterBar, SearchInput, SelectFilter } from '../components/FilterBar';
 import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { EvidenceViewer } from '../components/EvidenceViewer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DetailDialog } from '../components/DetailDialog';
 import { useAppStore } from '../../store/AppStore';
 import { plainText } from '../../lib/text';
 import { SEVERITIES, STATUSES, SOURCES, type Finding, type RemediationStatus, type Severity, type Status } from '../../types';
@@ -67,7 +68,7 @@ export function Findings() {
   if (loading) {
     return (
       <div className="page">
-        <PageHeader title="Findings" description="All findings with filters, search, sort and detail." />
+        <PageHeader title="Findings" description="All findings with filters, search and sort. Select a row to open its details." />
         <LoadingState label="Loading findings…" />
       </div>
     );
@@ -75,7 +76,7 @@ export function Findings() {
   if (error) {
     return (
       <div className="page">
-        <PageHeader title="Findings" description="All findings with filters, search, sort and detail." />
+        <PageHeader title="Findings" description="All findings with filters, search and sort. Select a row to open its details." />
         <ErrorState message={error} />
       </div>
     );
@@ -89,7 +90,7 @@ export function Findings() {
     { key: 'title', header: 'Title', render: (f) => f.title },
     { key: 'severity', header: 'Severity', render: (f) => <SeverityBadge severity={f.severity} /> },
     { key: 'status', header: 'Status', render: (f) => <StatusBadge status={f.status} /> },
-    { key: 'endpoint', header: 'Endpoint', render: (f) => <span className="mono">{f.endpoint}</span> },
+    { key: 'endpoint', header: 'Endpoint', render: (f) => <span className="mono">{f.endpoint}</span>, wrap: true },
     { key: 'source', header: 'Source', render: (f) => f.source },
     { key: 'assessment', header: 'Assessment', render: (f) => assessmentName(f.assessmentId) },
     { key: 'date', header: 'Date', render: (f) => <span className="mono">{f.date}</span> },
@@ -142,7 +143,7 @@ export function Findings() {
     <div className="page">
       <PageHeader
         title="Findings"
-        description="All findings with filters, search, sort and detail."
+        description="All findings with filters, search and sort. Select a row to open its details."
         action={canMutate ? <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}>Add finding</button> : null}
       />
 
@@ -177,35 +178,38 @@ export function Findings() {
         </button>
       </FilterBar>
 
-      <div className="findings-layout">
-        <div className="findings-table">
-          {rows.length === 0 ? (
-            <EmptyState title="No findings match." message="Adjust filters, or import a scanner report or add a finding." />
-          ) : (
-            <DataTable columns={columns} rows={rows} rowKey={(f) => f.id} onRowClick={(f) => setSelectedId(f.id)} />
-          )}
-          <div className="sort-chips sr-only">
-            {SORT_KEYS.map((k) => (
-              <button key={k} type="button" onClick={() => sortBy(k)}>
-                Sort by {k}
-              </button>
-            ))}
-          </div>
-        </div>
+      {rows.length === 0 ? (
+        <EmptyState title="No findings match." message="Adjust filters, or import a scanner report or add a finding." />
+      ) : (
+        <DataTable columns={columns} rows={rows} rowKey={(f) => f.id} onRowClick={(f) => setSelectedId(f.id)} />
+      )}
+      <div className="sort-chips sr-only">
+        {SORT_KEYS.map((k) => (
+          <button key={k} type="button" onClick={() => sortBy(k)}>
+            Sort by {k}
+          </button>
+        ))}
+      </div>
 
-        {selected ? (
-          <section className="panel finding-detail" aria-labelledby="finding-detail-title">
-            <div className="detail-grid">
-              <div className="detail-main">
-                <div className="detail-head">
-                  <SeverityBadge severity={selected.severity} />
-                  <StatusBadge status={selected.status} />
-                  <span className="mono">{selected.id}</span>
-                </div>
-                <h2 id="finding-detail-title" className="detail-title">{selected.title}</h2>
-                <p className="mono detail-endpoint">{selected.endpoint}</p>
-
-                <h3 className="block-label">Description (scanner)</h3>
+      {selected ? (
+        <DetailDialog
+          title={selected.title}
+          eyebrow={
+            <>
+              <SeverityBadge severity={selected.severity} />
+              <StatusBadge status={selected.status} />
+              <span className="mono">{selected.id}</span>
+            </>
+          }
+          description={<span className="mono detail-endpoint-value">{selected.endpoint}</span>}
+          onClose={() => {
+            // A nested confirmation owns Escape while it is open.
+            if (!fixedDialog && !addOpen) setSelectedId(null);
+          }}
+        >
+          <div className="detail-grid">
+            <div className="detail-main">
+              <h3 className="block-label">Description (scanner)</h3>
                 <p className="detail-text">{plainText(selected.description) || '—'}</p>
 
                 <EvidenceViewer source={selected.source} evidence={selected.evidence} />
@@ -381,9 +385,8 @@ export function Findings() {
                 </dl>
               </aside>
             </div>
-          </section>
-        ) : null}
-      </div>
+        </DetailDialog>
+      ) : null}
 
       {/* Add finding dialog */}
       <ConfirmDialog open={addOpen} title="Add finding" message="Record an assessor-found issue (source: Assessor test)." confirmLabel="Add" onCancel={() => setAddOpen(false)} onConfirm={submitFinding}>

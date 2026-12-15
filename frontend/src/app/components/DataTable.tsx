@@ -6,6 +6,8 @@ export interface Column<T> {
   render: (row: T) => ReactNode;
   /** sortable accessor */
   sortValue?: (row: T) => string | number;
+  /** Let long values wrap instead of forcing horizontal table scroll. */
+  wrap?: boolean;
 }
 
 interface DataTableProps<T> {
@@ -15,6 +17,10 @@ interface DataTableProps<T> {
   empty?: ReactNode;
   /** wide tables scroll inside their own container */
   onRowClick?: (row: T) => void;
+}
+
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('a, button, input, select, textarea, label, summary'));
 }
 
 /** Reusable table. Wide tables scroll inside their own container. */
@@ -38,11 +44,32 @@ export function DataTable<T>({ columns, rows, rowKey, empty, onRowClick }: DataT
           {rows.map((row) => (
             <tr
               key={rowKey(row)}
-              onClick={onRowClick ? () => onRowClick(row) : undefined}
+              onClick={
+                onRowClick
+                  ? (event) => {
+                      // Let links and row-action buttons handle their own clicks.
+                      if (!isInteractiveTarget(event.target)) onRowClick(row);
+                    }
+                  : undefined
+              }
+              onKeyDown={
+                onRowClick
+                  ? (event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onRowClick(row);
+                      }
+                    }
+                  : undefined
+              }
+              tabIndex={onRowClick ? 0 : undefined}
               className={onRowClick ? 'row-clickable' : undefined}
             >
               {columns.map((c) => (
-                <td key={c.key}>{c.render(row)}</td>
+                <td key={c.key} className={c.wrap ? 'cell-wrap' : undefined}>
+                  {c.render(row)}
+                </td>
               ))}
             </tr>
           ))}
