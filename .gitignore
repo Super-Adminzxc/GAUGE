@@ -1,5 +1,8 @@
 docs
 
+# --- Docker Compose ---
+.env
+
 # --- Backend (Laravel) ---
 /backend/vendor/
 /backend/node_modules/

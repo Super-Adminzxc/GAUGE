@@ -17,7 +17,7 @@ The repository is a monorepo with two applications:
 |---|---|---|
 | Frontend | React 19 + Vite + TypeScript | Assessments, scanners, findings, verification, reports |
 | Backend | Laravel (PHP 8.4) | REST API, validation, tool/AI orchestration |
-| Database | MySQL | Targets, scans, findings, AI analysis, verifications, reports |
+| Database | SQLite | Targets, scans, findings, AI analysis, verifications, reports |
 | Tool 1 | Nmap | Host, port, and service discovery |
 | Tool 2 | OWASP ZAP | Web application scanning / ZAP JSON import |
 | Tool 3 (planned) | Burp Suite Professional | REST API scanning / Burp XML import |
@@ -311,6 +311,18 @@ GET  /api/v1/nmap/scans/{id}/report   → raw Nmap XML            → reports.vi
 cd backend
 php artisan test --compact
 vendor/bin/pint --dirty --format agent
+```
+
+## Deploy with Docker
+
+A production Docker Compose setup lives at the repository root (`docker-compose.yml`,
+`backend/Dockerfile`, `frontend/Dockerfile`). It serves the built SPA with nginx and
+runs Laravel (PHP-FPM) with Nmap + Java + OWASP ZAP on **SQLite** inside a persistent
+volume. See [`DEPLOYMENT.md`](DEPLOYMENT.md) for the full guide.
+
+```powershell
+cp .env.example .env          # then set APP_KEY, APP_URL, SANCTUM_STATEFUL_DOMAINS, admin password
+docker compose up -d --build
 ```
 
 ---

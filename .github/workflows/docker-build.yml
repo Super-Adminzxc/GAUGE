@@ -1,0 +1,59 @@
+name: Docker build
+
+# Builds and smoke-tests the Docker Compose stack on a Linux runner. This is the
+# authoritative "does it actually build and boot" check for machines where
+# Docker is not available locally.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Satisfy the `${APP_KEY:?...}` guard in docker-compose.yml. Dummy value is
+      # safe here because nothing is deployed from CI.
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_URL: http://localhost
+      APP_PORT: "8080"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Validate compose file
+        run: docker compose config --quiet
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start stack and wait for healthy
+        run: |
+          docker compose up -d
+          for i in $(seq 1 60); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q app)" 2>/dev/null || echo starting)"
+            echo "app health: $status"
+            [ "$status" = "healthy" ] && break
+            sleep 5
+          done
+          docker compose ps
+          [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q app)")" = "healthy" ]
+
+      - name: Smoke test HTTP
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS -o /dev/null http://localhost:8080/ \
+               && curl -fsS -o /dev/null http://localhost:8080/up; then
+              echo "HTTP smoke test passed"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "HTTP smoke test failed" >&2
+          exit 1
