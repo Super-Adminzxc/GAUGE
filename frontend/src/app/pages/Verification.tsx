@@ -193,10 +193,10 @@ export function Verification() {
       <section className="panel verdict" role="group" aria-label="Your verdict">
         <h3 className="block-label">Your verdict</h3>
         {!canMutate ? <p className="muted">You do not have permission to change findings.</p> : null}
-        <label className="field-label" htmlFor="verify-note">
-          Note (required to reject; recorded for Confirm)
+        <label className="field" htmlFor="verify-note">
+          <span className="field-label">Note (required to reject; recorded for Confirm)</span>
+          <input id="verify-note" value={note} onChange={(e) => setNote(e.target.value)} disabled={!canMutate} placeholder="Add a note…" />
         </label>
-        <input id="verify-note" value={note} onChange={(e) => setNote(e.target.value)} disabled={!canMutate} placeholder="Add a note…" />
         <div className="verdict-actions">
           <button type="button" className="btn btn-primary" disabled={!canMutate} onClick={confirm}>
             Confirm

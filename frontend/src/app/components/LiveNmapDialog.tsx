@@ -20,6 +20,7 @@ interface LiveNmapDialogProps {
   canMutate: boolean;
   previewNmap: (text: string) => NmapImportPreview;
   importNmap: (assessmentId: string, fileName: string, text: string, createFindings: boolean) => { findingsCreated: number; skipped: number; scanId: string };
+  onRunningChange?: (running: boolean) => void;
   onClose: () => void;
 }
 
@@ -64,7 +65,7 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
-export function LiveNmapDialog({ assessment, targets, canMutate, previewNmap, importNmap, onClose }: LiveNmapDialogProps) {
+export function LiveNmapDialog({ assessment, targets, canMutate, previewNmap, importNmap, onRunningChange, onClose }: LiveNmapDialogProps) {
   const today = todayISO();
 
   const assessmentTargets = useMemo(() => targets.filter((t) => t.assessmentId === assessment.id), [assessment.id, targets]);
@@ -95,6 +96,11 @@ export function LiveNmapDialog({ assessment, targets, canMutate, previewNmap, im
   useEffect(() => {
     onCloseRef.current = onClose;
   });
+
+  useEffect(() => {
+    onRunningChange?.(phase === 'running');
+    return () => onRunningChange?.(false);
+  }, [phase, onRunningChange]);
 
   useEffect(() => {
     cancelled.current = false;

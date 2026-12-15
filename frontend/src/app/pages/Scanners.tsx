@@ -20,6 +20,8 @@ export function Scanners() {
   const [importTool, setImportTool] = useState<Tool | null>(null);
   const [liveScanOpen, setLiveScanOpen] = useState(false);
   const [liveNmapOpen, setLiveNmapOpen] = useState(false);
+  const [zapScanning, setZapScanning] = useState(false);
+  const [nmapScanning, setNmapScanning] = useState(false);
   const [toolFilter, setToolFilter] = useState<ScanTool | ''>('');
   const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
 
@@ -77,7 +79,14 @@ export function Scanners() {
             <h2 id="zap-card" className="panel-title mono">
               OWASP ZAP
             </h2>
-            <Badge className="status-confirmed">Import ready</Badge>
+            <div className="badge-stack">
+              <Badge className={importTool === 'ZAP' ? 'status-pending' : 'status-confirmed'}>
+                {importTool === 'ZAP' ? 'Importing' : 'Import ready'}
+              </Badge>
+              <Badge className={zapScanning ? 'status-pending' : 'status-confirmed'}>
+                {zapScanning ? 'Scanning' : 'Scan ready'}
+              </Badge>
+            </div>
           </div>
           <p className="muted">Web application vulnerability scanning.</p>
           <dl className="side-list">
@@ -108,7 +117,14 @@ export function Scanners() {
             <h2 id="nmap-card" className="panel-title mono">
               Nmap
             </h2>
-            <Badge className="status-confirmed">Import ready</Badge>
+            <div className="badge-stack">
+              <Badge className={importTool === 'Nmap' ? 'status-pending' : 'status-confirmed'}>
+                {importTool === 'Nmap' ? 'Importing' : 'Import ready'}
+              </Badge>
+              <Badge className={nmapScanning ? 'status-pending' : 'status-confirmed'}>
+                {nmapScanning ? 'Scanning' : 'Scan ready'}
+              </Badge>
+            </div>
           </div>
           <p className="muted">Host, port and service discovery.</p>
           <dl className="side-list">
@@ -179,8 +195,7 @@ export function Scanners() {
             <div><dt>Imported at</dt><dd className="mono">{selectedScan.importedAt}</dd></div>
             <div><dt>Counts</dt><dd className="mono">{selectedScan.tool === 'OWASP ZAP' ? `${selectedScan.alertCount} alerts · ${selectedScan.findingCount} findings` : `${selectedScan.hostCount} hosts · ${selectedScan.openPortCount} open ports`}</dd></div>
           </dl>
-          <h3 className="block-label">Raw output (preserved)</h3>
-          <EvidenceViewer evidence={selectedScan.rawOutput} />
+          <EvidenceViewer label="Raw output (preserved)" evidence={selectedScan.rawOutput} />
         </DetailDialog>
       ) : null}
 
@@ -204,7 +219,11 @@ export function Scanners() {
           canMutate={canMutate}
           previewZap={previewZap}
           importZap={importZap}
-          onClose={() => setLiveScanOpen(false)}
+          onRunningChange={setZapScanning}
+          onClose={() => {
+            setLiveScanOpen(false);
+            setZapScanning(false);
+          }}
         />
       ) : null}
 
@@ -215,7 +234,11 @@ export function Scanners() {
           canMutate={canMutate}
           previewNmap={previewNmap}
           importNmap={importNmap}
-          onClose={() => setLiveNmapOpen(false)}
+          onRunningChange={setNmapScanning}
+          onClose={() => {
+            setLiveNmapOpen(false);
+            setNmapScanning(false);
+          }}
         />
       ) : null}
     </div>

@@ -222,9 +222,9 @@ export function Findings() {
                   </>
                 ) : null}
 
-                {selected.impact ? (
+                {selected.impact && selected.source !== 'OWASP ZAP' ? (
                   <>
-                    <h3 className="block-label">Scanner risk label</h3>
+                    <h3 className="block-label">Impact note</h3>
                     <p className="detail-text">{plainText(selected.impact)}</p>
                   </>
                 ) : null}
@@ -339,6 +339,10 @@ export function Findings() {
                 <div className="verdict" role="group" aria-label="Your verdict">
                   <h3 className="block-label">Your verdict</h3>
                   {!canMutate ? <p className="muted">You do not have permission to change findings.</p> : null}
+                  <label className="field" htmlFor="finding-note">
+                    <span className="field-label">Note (required to reject; recorded for any verdict)</span>
+                    <input id="finding-note" value={note} onChange={(e) => setNote(e.target.value)} disabled={!canMutate} />
+                  </label>
                   <div className="verdict-actions">
                     <button type="button" className="btn btn-primary" disabled={!canMutate} onClick={() => setVerdict(selected.id, 'Confirmed', note)}>
                       Confirm finding
@@ -362,10 +366,6 @@ export function Findings() {
                       Reset to pending
                     </button>
                   </div>
-                  <label className="field-label" htmlFor="finding-note">
-                    Note (required to reject; recorded for any verdict)
-                  </label>
-                  <input id="finding-note" value={note} onChange={(e) => setNote(e.target.value)} disabled={!canMutate} />
                 </div>
               </div>
 
@@ -378,7 +378,6 @@ export function Findings() {
                   <div><dt>Assessment</dt><dd>{assessmentName(selected.assessmentId)}</dd></div>
                   <div><dt>Endpoint</dt><dd className="mono">{selected.endpoint}</dd></div>
                   <div><dt>Date</dt><dd className="mono">{selected.date}</dd></div>
-                  {selected.confidence ? <div><dt>Scanner confidence</dt><dd>{selected.confidence}</dd></div> : null}
                   {selected.remediation ? <div><dt>Remediation</dt><dd>{selected.remediation.status}</dd></div> : null}
                   {selected.pluginId ? <div><dt>ZAP plugin</dt><dd className="mono">{selected.pluginId}</dd></div> : null}
                   {selected.cweid ? <div><dt>CWE</dt><dd className="mono">{selected.cweid}</dd></div> : null}

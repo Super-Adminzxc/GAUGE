@@ -21,6 +21,7 @@ interface LiveScanDialogProps {
   canMutate: boolean;
   previewZap: (assessmentId: string, text: string) => ZapImportPreview;
   importZap: (assessmentId: string, fileName: string, text: string) => { findingsCreated: number; skipped: number; scanId: string };
+  onRunningChange?: (running: boolean) => void;
   onClose: () => void;
 }
 
@@ -65,7 +66,7 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
-export function LiveScanDialog({ assessment, targets, canMutate, previewZap, importZap, onClose }: LiveScanDialogProps) {
+export function LiveScanDialog({ assessment, targets, canMutate, previewZap, importZap, onRunningChange, onClose }: LiveScanDialogProps) {
   const today = todayISO();
 
   const assessmentTargets = useMemo(() => targets.filter((t) => t.assessmentId === assessment.id), [assessment.id, targets]);
@@ -96,6 +97,11 @@ export function LiveScanDialog({ assessment, targets, canMutate, previewZap, imp
   useEffect(() => {
     onCloseRef.current = onClose;
   });
+
+  useEffect(() => {
+    onRunningChange?.(phase === 'running');
+    return () => onRunningChange?.(false);
+  }, [phase, onRunningChange]);
 
   useEffect(() => {
     cancelled.current = false;
