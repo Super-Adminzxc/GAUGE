@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
+import { AppStatusBanner } from './components/AppStatusBanner';
 import { ToastRegion } from './components/Toast';
 
 const COLLAPSED_KEY = 'gauge.sidebar.collapsed';
@@ -52,6 +53,7 @@ export function AppShell() {
       <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} onToggleCollapsed={toggleCollapsed} onCloseMobile={closeMobile} />
       <div className="app-main">
         <TopBar onToggleSidebar={toggleCollapsed} onToggleMobile={() => setMobileOpen((v) => !v)} />
+        <AppStatusBanner />
         <main className="app-content" id="main">
           <Outlet />
         </main>

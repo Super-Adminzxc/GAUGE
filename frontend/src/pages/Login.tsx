@@ -1,44 +1,55 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useSession } from '../auth/SessionContext';
-import { useAppStore } from '../store/AppStore';
-import { DEMO_PASSWORD, DEMO_USERS, demoLogin } from '../auth/demoUsers';
+import { ApiError } from '../lib/api';
 
 const ERROR_MESSAGE = 'Invalid email or password.';
 
+interface LoginState {
+  from?: string;
+  notice?: string;
+}
+
 /**
- * Sign in. Static, hardcoded demo login (no database, no backend): three
- * hardcoded accounts, password "password" for all. The matching role is applied
- * to the app store. No real credentials are checked against a server and the
- * password is never stored anywhere; it is cleared before leaving.
+ * Sign in against the Laravel API. The browser holds only the Sanctum session
+ * cookie (HttpOnly) plus the CSRF cookie; credentials never live in JS storage.
  */
 export function Login() {
-  const { signIn } = useSession();
-  const { setRole } = useAppStore();
+  const { signIn, status } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
+  const state = (location.state ?? null) as LoginState | null;
+
+  const from = state?.from?.startsWith('/app') ? state.from : '/app/overview';
+  const notice = state?.notice;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (status === 'authenticated') navigate(from, { replace: true });
+  }, [status, from, navigate]);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
 
-    const user = demoLogin(email.trim(), password);
-    if (!user) {
-      setError(ERROR_MESSAGE);
-      return;
-    }
-
+    setSubmitting(true);
     setError('');
-    // Never store the password. Clear it from component state before leaving.
-    setPassword('');
-    // Apply the hardcoded account's role to the app.
-    setRole(user.role);
-    // Mock session flag (no real authentication).
-    signIn();
-    navigate('/app/overview');
+
+    try {
+      await signIn(email.trim(), password, remember);
+      setPassword('');
+      navigate(from, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : ERROR_MESSAGE);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -48,6 +59,12 @@ export function Login() {
           Sign in to your workspace
         </h1>
         <p className="login-subtitle">Authorized assessors only.</p>
+
+        {notice ? (
+          <p className="login-note" role="status">
+            {notice}
+          </p>
+        ) : null}
 
         <form className="login-form" onSubmit={onSubmit} noValidate>
           <div className="field">
@@ -98,28 +115,25 @@ export function Login() {
             </div>
           </div>
 
+          <label className="check">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            Keep me signed in
+          </label>
+
           {error ? (
             <p className="field-error" role="alert">
               {error}
             </p>
           ) : null}
 
-          <button type="submit" className="btn btn-primary btn-signin">
-            Sign In
+          <button type="submit" className="btn btn-primary btn-signin" disabled={submitting}>
+            {submitting ? 'Signing in…' : 'Sign In'}
           </button>
         </form>
 
         <p className="login-note">
-          Demo login. No database, no real authentication, and the password is never stored. Password for every account:{' '}
-          <span className="mono">{DEMO_PASSWORD}</span>.
+          <Link to="/forgot-password">Forgot your password?</Link>
         </p>
-        <ul className="login-note">
-          {DEMO_USERS.map((u) => (
-            <li key={u.email}>
-              <span className="mono">{u.email}</span> · {u.role}
-            </li>
-          ))}
-        </ul>
       </section>
     </main>
   );

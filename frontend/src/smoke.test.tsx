@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { SessionProvider } from './auth/SessionContext';
+import type { AuthSession } from './auth/types';
 import { AppStoreProvider } from './store/AppStore';
 import { repository } from './data/repository';
+
+vi.mock('./data/repository', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./data/repository')>();
+  const { createMemoryRepository } = await import('./test/memoryRepository');
+
+  return { ...actual, repository: createMemoryRepository() };
+});
 import { AppShell } from './app/AppShell';
 import { Overview } from './app/pages/Overview';
 import { Assessments } from './app/pages/Assessments';
@@ -16,9 +24,34 @@ import { Reports } from './app/pages/Reports';
 import { Settings } from './app/pages/Settings';
 import { NotFound } from './app/pages/NotFound';
 
+const SESSION: AuthSession = {
+  user: {
+    id: '01JTESTUSER000000000000000',
+    name: 'Test Admin',
+    email: 'admin@gauge.test',
+    status: 'active',
+    email_verified_at: null,
+    last_login_at: null,
+    created_at: null,
+  },
+  memberships: [
+    {
+      workspace: { id: '01JTESTWORKSPACE0000000000', name: 'Test Workspace', slug: 'test' },
+      role: { key: 'admin', name: 'Admin', level: 100 },
+      joined_at: null,
+    },
+  ],
+  active_workspace: {
+    id: '01JTESTWORKSPACE0000000000',
+    name: 'Test Workspace',
+    slug: 'test',
+    role: { key: 'admin', name: 'Admin', level: 100 },
+    permissions: [],
+  },
+};
+
 /** Mirror the /app route tree from App.tsx so smoke tests cover every route. */
-function ShellRoutes() {
-  return (
+function ShellRoutes() {  return (
     <Routes>
       <Route path="/app" element={<AppShell />}>
         <Route index element={<Navigate to="/app/overview" replace />} />
@@ -40,7 +73,7 @@ function ShellRoutes() {
 
 async function renderRoute(route: string) {
   const utils = render(
-    <SessionProvider>
+    <SessionProvider initialSession={SESSION}>
       <AppStoreProvider>
         <MemoryRouter initialEntries={[route]}>
           <ShellRoutes />

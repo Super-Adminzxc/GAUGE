@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StartZapScanRequest;
 use App\Http\Resources\ScanResource;
+use App\Models\Workspace;
 use App\Services\Scanning\ScanDispatcher;
 use App\Services\Scanning\ScanScopeValidator;
 use App\Services\Scanning\ScanStore;
 use App\Services\Scanning\ZapScanner;
+use App\Services\Workspaces\ActivityLogger;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Throwable;
 
@@ -20,6 +23,7 @@ class ScanController extends Controller
         private readonly ScanScopeValidator $scope,
         private readonly ScanDispatcher $dispatcher,
         private readonly ZapScanner $zap,
+        private readonly ActivityLogger $activity,
     ) {}
 
     public function health(): JsonResponse
@@ -38,6 +42,7 @@ class ScanController extends Controller
         $url = (string) $data['url'];
         $target = is_array($data['target'] ?? null) ? $data['target'] : [];
         $profile = (string) ($data['profile'] ?? 'baseline');
+        $workspace = $request->attributes->get('workspace');
 
         $this->scope->validate($url, $target);
 
@@ -51,6 +56,7 @@ class ScanController extends Controller
         }
 
         $job = $this->scans->create([
+            'workspace_id' => $workspace instanceof Workspace ? $workspace->id : null,
             'url' => $url,
             'profile' => $profile,
             'assessment_id' => $data['assessment_id'] ?? null,
@@ -60,6 +66,17 @@ class ScanController extends Controller
             'requested_by' => $request->ip(),
             'requested_at' => now()->toIso8601String(),
         ]);
+
+        if ($workspace instanceof Workspace) {
+            $this->activity->record(
+                $request,
+                $workspace,
+                'scan.started',
+                "Started ZAP {$profile} scan {$job['id']}.",
+                null,
+                ['tool' => 'zap', 'scan_id' => $job['id'], 'url' => $url, 'profile' => $profile],
+            );
+        }
 
         try {
             $this->dispatcher->dispatch($job['id']);
@@ -82,22 +99,22 @@ class ScanController extends Controller
         return response()->json(['data' => new ScanResource($status)], 202);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $status = $this->scans->status($id);
 
-        if ($status === null) {
+        if ($status === null || ! $this->belongsToWorkspace($request, $status)) {
             return response()->json(['message' => 'Scan not found.'], 404);
         }
 
         return response()->json(['data' => new ScanResource($status)]);
     }
 
-    public function report(string $id): Response|JsonResponse
+    public function report(Request $request, string $id): Response|JsonResponse
     {
         $status = $this->scans->status($id);
 
-        if ($status === null) {
+        if ($status === null || ! $this->belongsToWorkspace($request, $status)) {
             return response()->json(['message' => 'Scan not found.'], 404);
         }
 
@@ -111,5 +128,16 @@ class ScanController extends Controller
             'Content-Type' => 'application/json',
             'Content-Disposition' => 'inline; filename="gauge-zap-'.$id.'.json"',
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $status
+     */
+    private function belongsToWorkspace(Request $request, array $status): bool
+    {
+        $workspace = $request->attributes->get('workspace');
+
+        return $workspace instanceof Workspace
+            && ($status['workspace_id'] ?? null) === $workspace->id;
     }
 }

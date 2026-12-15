@@ -1,33 +1,102 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Auth\AuthController;
+use App\Http\Controllers\Api\V1\Auth\InvitationController;
+use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\NmapScanController;
 use App\Http\Controllers\Api\V1\ScanController;
+use App\Http\Controllers\Api\V1\WorkspaceDataController;
+use App\Http\Controllers\Api\V1\WorkspaceInvitationController;
+use App\Http\Controllers\Api\V1\WorkspaceMemberController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
-    Route::get('/health', [ScanController::class, 'health']);
+    Route::prefix('auth')->group(function (): void {
+        Route::post('/login', [AuthController::class, 'login'])
+            ->middleware('throttle:login')
+            ->name('auth.login');
 
-    Route::post('/scans', [ScanController::class, 'store'])->middleware('throttle:20,1');
+        Route::post('/forgot-password', [PasswordResetController::class, 'forgot'])
+            ->middleware('throttle:password-reset')
+            ->name('auth.password.email');
 
-    Route::get('/scans/{id}', [ScanController::class, 'show'])
-        ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
-        ->name('scans.show');
+        Route::post('/reset-password', [PasswordResetController::class, 'reset'])
+            ->middleware('throttle:password-reset')
+            ->name('auth.password.store');
 
-    Route::get('/scans/{id}/report', [ScanController::class, 'report'])
-        ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
-        ->name('scans.report');
+        Route::get('/invitations/{token}', [InvitationController::class, 'show'])
+            ->name('auth.invitations.show');
 
-    Route::prefix('nmap')->group(function (): void {
-        Route::get('/health', [NmapScanController::class, 'health']);
+        Route::post('/invitations/{token}', [InvitationController::class, 'accept'])
+            ->middleware('throttle:invitations')
+            ->name('auth.invitations.accept');
 
-        Route::post('/scans', [NmapScanController::class, 'store'])->middleware('throttle:20,1');
+        Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
+            Route::get('/me', [AuthController::class, 'me'])->name('auth.me');
+            Route::post('/logout', [AuthController::class, 'logout'])->name('auth.logout');
+            Route::patch('/profile', [AuthController::class, 'updateProfile'])->name('auth.profile.update');
+            Route::put('/password', [AuthController::class, 'changePassword'])->name('auth.password.update');
+            Route::patch('/workspace', [AuthController::class, 'switchWorkspace'])->name('auth.workspace.switch');
+        });
+    });
 
-        Route::get('/scans/{id}', [NmapScanController::class, 'show'])
+    Route::middleware(['auth:sanctum', 'active', 'workspace.resolve'])->group(function (): void {
+        Route::get('/workspace-data', [WorkspaceDataController::class, 'show'])
+            ->middleware('permission:workspace.view')
+            ->name('workspace-data.show');
+
+        Route::put('/workspace-data', [WorkspaceDataController::class, 'update'])
+            ->middleware('permission:workspace.view')
+            ->name('workspace-data.update');
+
+        Route::get('/health', [ScanController::class, 'health'])
+            ->middleware('permission:scans.view');
+
+        Route::post('/scans', [ScanController::class, 'store'])
+            ->middleware(['permission:scans.run', 'throttle:20,1']);
+
+        Route::get('/scans/{id}', [ScanController::class, 'show'])
             ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
-            ->name('nmap.scans.show');
+            ->middleware('permission:scans.view')
+            ->name('scans.show');
 
-        Route::get('/scans/{id}/report', [NmapScanController::class, 'report'])
+        Route::get('/scans/{id}/report', [ScanController::class, 'report'])
             ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
-            ->name('nmap.scans.report');
+            ->middleware('permission:reports.view')
+            ->name('scans.report');
+
+        Route::get('/workspaces/{workspace}/members', [WorkspaceMemberController::class, 'index'])
+            ->middleware('permission:members.view')
+            ->name('workspace.members.index');
+
+        Route::patch('/workspaces/{workspace}/members/{member}', [WorkspaceMemberController::class, 'update'])
+            ->middleware('permission:members.update_role')
+            ->name('workspace.members.update');
+
+        Route::delete('/workspaces/{workspace}/members/{member}', [WorkspaceMemberController::class, 'destroy'])
+            ->middleware('permission:members.remove')
+            ->name('workspace.members.destroy');
+
+        Route::post('/workspaces/{workspace}/invitations', [WorkspaceInvitationController::class, 'store'])
+            ->middleware('permission:members.invite')
+            ->name('workspace.invitations.store');
+
+        Route::prefix('nmap')->group(function (): void {
+            Route::get('/health', [NmapScanController::class, 'health'])
+                ->middleware('permission:scans.view');
+
+            Route::post('/scans', [NmapScanController::class, 'store'])
+                ->middleware(['permission:scans.run', 'throttle:20,1']);
+
+            Route::get('/scans/{id}', [NmapScanController::class, 'show'])
+                ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
+                ->middleware('permission:scans.view')
+                ->name('nmap.scans.show');
+
+            Route::get('/scans/{id}/report', [NmapScanController::class, 'report'])
+                ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
+                ->middleware('permission:reports.view')
+                ->name('nmap.scans.report');
+        });
     });
 });

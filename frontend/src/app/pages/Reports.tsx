@@ -120,7 +120,7 @@ export function Reports() {
               Download JSON
             </button>
           </div>
-          {!canMutate ? <p className="muted">Viewer can preview; generation is limited.</p> : null}
+          {!canMutate ? <p className="muted">Preview only. Report generation requires the reports.generate permission.</p> : null}
 
           <h3 className="block-label">Report history</h3>
           {history.length === 0 ? (

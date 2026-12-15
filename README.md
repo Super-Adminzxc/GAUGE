@@ -259,11 +259,11 @@ php artisan serve                  # http://127.0.0.1:8000
 | `SCAN_DISPATCH` | `background` | `background` starts `php artisan zap:scan {id}` or `nmap:scan {id}`; `sync` runs inline (tests) |
 | `SCAN_DISK` | `scans` | Laravel disk holding scan files |
 | `FRONTEND_URL` | `http://localhost:5173` | Extra CORS origin |
-| `VITE_API_BASE_URL` (frontend) | _empty_ | API origin; empty uses the Vite `/api` proxy |
+| `VITE_API_BASE_URL` (frontend) | _empty_ | API origin; empty uses the Vite `/api` and `/sanctum` proxy |
 
 ### Live scan workflow (Scanner page)
 
-1. `cd frontend; npm run dev` (Vite `/api` proxies to `http://127.0.0.1:8000`, overridable with `VITE_API_PROXY_TARGET`).
+1. `cd frontend; npm run dev` (Vite proxies `/api` and `/sanctum` to `http://127.0.0.1:8000`, overridable with `VITE_API_PROXY_TARGET`). Sign in with the seeded admin account (`GAUGE_ADMIN_EMAIL` / `GAUGE_ADMIN_PASSWORD`, default `admin@gauge.com` / `password`).
 2. Create an assessment (`/app/assessments`) and add an authorized **target**: `domain`, `url`, `authorized_ips`, `exclusions`, `authorization_reference`, and `valid_from` / `valid_until`. Scope rules apply; out-of-scope, excluded, expired, or unauthorized targets are rejected server-side. Private / loopback / reserved addresses are blocked unless `ZAP_ALLOW_PRIVATE=true`.
 3. Select the assessment in the sidebar, open **Scanners → OWASP ZAP → Run scan**.
 4. Pick an existing target (URL is prefilled) or enter a URL, choose **Baseline** (spider + passive; recommended) or **Full** (active scanning; only when `ZAP_ALLOW_ACTIVE=true`, and only with explicit authorization), confirm authorization, and run.
@@ -272,18 +272,38 @@ php artisan serve                  # http://127.0.0.1:8000
 
 ### API
 
-```text
-GET  /api/v1/health
-POST /api/v1/scans            { url, profile?, assessment_id?, target_id?, target?, confirm_authorized, confirm_active? }
-GET  /api/v1/scans/{id}
-GET  /api/v1/scans/{id}/report   → ZAP traditional JSON (frontend `importZap` input)
+All `/api/v1` routes except the auth login/recovery/invitation endpoints require a Sanctum session (`auth:sanctum`) for an active account. The SPA authenticates with cookies: fetch `/sanctum/csrf-cookie`, then send the session cookie plus `X-XSRF-TOKEN` on mutations. No access tokens are stored in the browser.
 
-GET  /api/v1/nmap/health         → Nmap availability/version
-POST /api/v1/nmap/scans          { url, assessment_id?, target_id?, target?, confirm_authorized }
-GET  /api/v1/nmap/scans/{id}
-GET  /api/v1/nmap/scans/{id}/report   → raw Nmap XML (frontend `importNmap` input)
+Workspace routes also require an active membership in the resolved workspace. The server checks permission keys from the member's role; the UI only hides actions. Scan files are scoped to the workspace that created them, so a scan id from another workspace returns `404`.
+
+```text
+POST /api/v1/auth/login              { email, password, remember? }
+POST /api/v1/auth/logout
+GET  /api/v1/auth/me                 → user, memberships, active workspace role + permissions
+PATCH /api/v1/auth/profile           { name }
+PUT  /api/v1/auth/password           { current_password, password, password_confirmation }
+PATCH /api/v1/auth/workspace         { workspace_id }
+POST /api/v1/auth/forgot-password    { email }
+POST /api/v1/auth/reset-password     { email, token, password, password_confirmation }
+GET  /api/v1/auth/invitations/{token}
+POST /api/v1/auth/invitations/{token}
+
+GET    /api/v1/workspaces/{workspace}/members                  → members.view
+PATCH  /api/v1/workspaces/{workspace}/members/{member}         → members.update_role  { role }
+DELETE /api/v1/workspaces/{workspace}/members/{member}         → members.remove
+POST   /api/v1/workspaces/{workspace}/invitations              → members.invite  { email, role }
+
+GET  /api/v1/health                                            → scans.view
+POST /api/v1/scans            { url, profile?, assessment_id?, target_id?, target?, confirm_authorized, confirm_active? } → scans.run
+GET  /api/v1/scans/{id}                                        → scans.view
+GET  /api/v1/scans/{id}/report   → ZAP traditional JSON        → reports.view
+
+GET  /api/v1/nmap/health         → Nmap availability/version   → scans.view
+POST /api/v1/nmap/scans          { url, assessment_id?, target_id?, target?, confirm_authorized } → scans.run
+GET  /api/v1/nmap/scans/{id}                                   → scans.view
+GET  /api/v1/nmap/scans/{id}/report   → raw Nmap XML            → reports.view
 ```
-`POST /api/v1/scans` and `POST /api/v1/nmap/scans` return `202` immediately; poll the matching `GET /{id}` until `status` is `completed` or `failed`. ZAP `profile: "full"` requires `ZAP_ALLOW_ACTIVE=true`; Nmap has no active/intrusive profile. A single ZAP scan and a single Nmap scan can each run at a time per backend; each ZAP scan uses its own ZAP home and port and leaves any ZAP instance you already had open untouched. Nmap XML is validated before `report_available` becomes true, so a timeout or partial file is never imported.
+`POST /api/v1/scans` and `POST /api/v1/nmap/scans` return `202` immediately; poll the matching `GET /{id}` until `status` is `completed` or `failed`. ZAP `profile: "full"` requires `ZAP_ALLOW_ACTIVE=true`; Nmap has no active/intrusive profile. A single ZAP scan and a single Nmap scan can each run at a time per backend; each ZAP scan uses its own ZAP home and port and leaves any ZAP instance you already had open untouched. Nmap XML is validated before `report_available` becomes true, so a timeout or partial file is never imported. The seeded matrix lets Viewers read scans/reports, Assessors run scans and manage findings, and only Admins manage members, roles, invitations, settings, and integrations. A workspace must always keep at least one active Admin.
 
 ### Backend tests + style
 

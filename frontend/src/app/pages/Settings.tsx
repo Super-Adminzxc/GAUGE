@@ -5,6 +5,8 @@ import { FilterBar, SearchInput } from '../components/FilterBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState, LoadingState, ErrorState } from '../components/EmptyState';
 import { useAppStore } from '../../store/AppStore';
+import { useSession } from '../../auth/SessionContext';
+import { ApiError } from '../../lib/api';
 import { setCollapsedPreference } from '../AppShell';
 import type { ActivityEntry } from '../../types';
 
@@ -24,7 +26,7 @@ function readBool(key: string, fallback = false): boolean {
 }
 
 export function Settings() {
-  const { loading, error, userName, role, setUserName } = useAppStore();
+  const { loading, error, userName } = useAppStore();
   const [tab, setTab] = useState<Tab>('Profile');
 
   if (loading) {
@@ -57,7 +59,7 @@ export function Settings() {
       </div>
 
       <section className="panel" role="tabpanel" aria-label={tab}>
-        {tab === 'Profile' ? <ProfileTab userName={userName} role={role} setUserName={setUserName} /> : null}
+        {tab === 'Profile' ? <ProfileTab userName={userName} /> : null}
         {tab === 'Preferences' ? <PreferencesTab /> : null}
         {tab === 'Activity log' ? <ActivityTab /> : null}
         {tab === 'Data' ? <DataTab /> : null}
@@ -66,18 +68,114 @@ export function Settings() {
   );
 }
 
-function ProfileTab({ userName, role, setUserName }: { userName: string; role: string; setUserName: (n: string) => void }) {
-  const [name, setName] = useState(userName);
+function ProfileTab({ userName }: { userName: string }) {
+  const { session, updateProfile, changePassword } = useSession();
+  const workspace = session?.active_workspace;
+
+  const [name, setName] = useState(session?.user.name ?? userName);
+  const [profileMessage, setProfileMessage] = useState('');
+  const [profileError, setProfileError] = useState('');
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+
+  async function saveName() {
+    setProfileMessage('');
+    setProfileError('');
+
+    try {
+      await updateProfile(name.trim());
+      setProfileMessage('Name updated.');
+    } catch (err) {
+      setProfileError(err instanceof ApiError ? err.message : 'Could not update the name.');
+    }
+  }
+
+  async function savePassword() {
+    setPasswordMessage('');
+    setPasswordError('');
+
+    try {
+      await changePassword(currentPassword, newPassword, confirmation);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmation('');
+      setPasswordMessage('Password changed. Other sessions were signed out.');
+    } catch (err) {
+      setPasswordError(err instanceof ApiError ? err.message : 'Could not change the password.');
+    }
+  }
+
   return (
     <div>
       <label className="field">
         <span className="field-label">Name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <button type="button" className="btn btn-primary" onClick={() => setUserName(name)}>
+      <button type="button" className="btn btn-primary" onClick={() => void saveName()}>
         Save name
       </button>
-      <p className="muted mono">Role: {role} (demo — not enforced)</p>
+      {profileError ? (
+        <p className="field-error" role="alert">
+          {profileError}
+        </p>
+      ) : null}
+      {profileMessage ? (
+        <p className="muted" role="status">
+          {profileMessage}
+        </p>
+      ) : null}
+
+      <p className="muted mono">
+        Role: {workspace?.role?.name ?? '—'} · Workspace: {workspace?.name ?? '—'}
+      </p>
+
+      <h2 className="panel-title" style={{ marginTop: '1.5rem' }}>
+        Change password
+      </h2>
+      <label className="field">
+        <span className="field-label">Current password</span>
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span className="field-label">New password</span>
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span className="field-label">Confirm new password</span>
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={confirmation}
+          onChange={(e) => setConfirmation(e.target.value)}
+        />
+      </label>
+      <button type="button" className="btn btn-outlined" onClick={() => void savePassword()}>
+        Change password
+      </button>
+      {passwordError ? (
+        <p className="field-error" role="alert">
+          {passwordError}
+        </p>
+      ) : null}
+      {passwordMessage ? (
+        <p className="muted" role="status">
+          {passwordMessage}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -170,31 +268,49 @@ function ActivityTab() {
           </select>
         </label>
       </FilterBar>
-      <DataTable columns={columns} rows={rows} rowKey={(a) => a.id} empty={<EmptyState title="No activity" message="Actions you take are recorded here." />} />
+      <DataTable columns={columns} rows={rows} rowKey={(a) => a.id} empty={<EmptyState title="No activity" message="Workspace actions are recorded on the server." />} />
     </div>
   );
 }
 
 function DataTab() {
   const { exportWorkspace, importWorkspace, clearAllData, toast } = useAppStore();
+  const { hasPermission } = useSession();
   const [confirmClear, setConfirmClear] = useState(false);
+  const [busy, setBusy] = useState<'export' | 'import' | 'clear' | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
+  const canExport = hasPermission('data.export');
+  const canImport = hasPermission('data.import');
+  const canPurge = hasPermission('data.purge');
+
   async function handleExport() {
-    const json = await exportWorkspace();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'gauge-workspace.json';
-    a.click();
-    URL.revokeObjectURL(url);
-    toast('Workspace exported.', 'success');
+    if (!canExport || busy) return;
+    setBusy('export');
+    try {
+      const json = await exportWorkspace();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'gauge-workspace.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Workspace exported.', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Export failed.', 'error');
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function handleImport(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !canImport || busy) {
+      e.target.value = '';
+      return;
+    }
+    setBusy('import');
     try {
       const text = await file.text();
       await importWorkspace(text);
@@ -202,41 +318,71 @@ function DataTab() {
       toast(err instanceof Error ? err.message : 'Import failed.', 'error');
     } finally {
       e.target.value = '';
+      setBusy(null);
+    }
+  }
+
+  async function handleClear() {
+    if (!canPurge || busy) return;
+    setBusy('clear');
+    try {
+      const cleared = await clearAllData();
+      if (cleared) setConfirmClear(false);
+    } finally {
+      setBusy(null);
     }
   }
 
   return (
     <div>
       <h2 className="panel-title">Export</h2>
-      <p className="muted">Download the whole workspace as a JSON backup.</p>
-      <button type="button" className="btn btn-outlined" onClick={handleExport}>
-        Export workspace
+      <p className="muted">Download the current workspace data from the server as a JSON backup.</p>
+      <button type="button" className="btn btn-outlined" onClick={() => void handleExport()} disabled={!canExport || busy !== null}>
+        {busy === 'export' ? 'Exporting…' : 'Export workspace'}
       </button>
+      {!canExport ? <p className="muted hint">Your role cannot export workspace data.</p> : null}
 
       <h2 className="panel-title" style={{ marginTop: '1.5rem' }}>Import</h2>
-      <p className="muted">Restore a workspace backup. This replaces the current data.</p>
-      <button type="button" className="btn btn-outlined" onClick={() => importRef.current?.click()}>
-        Import workspace
+      <p className="muted">Restore a workspace backup from a JSON file. The imported file replaces the current server data.</p>
+      <button
+        type="button"
+        className="btn btn-outlined"
+        onClick={() => importRef.current?.click()}
+        disabled={!canImport || busy !== null}
+      >
+        {busy === 'import' ? 'Importing…' : 'Import workspace'}
       </button>
-      <input ref={importRef} type="file" accept=".json,application/json" className="sr-only" onChange={handleImport} />
+      <input
+        ref={importRef}
+        type="file"
+        accept=".json,application/json"
+        className="sr-only"
+        onChange={handleImport}
+        disabled={!canImport || busy !== null}
+      />
+      {!canImport ? <p className="muted hint">Your role cannot import workspace data.</p> : null}
 
       <h2 className="panel-title" style={{ marginTop: '1.5rem' }}>Danger zone</h2>
-      <p className="muted">Permanently clear all data in this workspace.</p>
-      <button type="button" className="btn btn-danger" onClick={() => setConfirmClear(true)}>
+      <p className="muted">Delete assessment data saved in this workspace. The activity log is kept on the server.</p>
+      <button
+        type="button"
+        className="btn btn-danger"
+        onClick={() => setConfirmClear(true)}
+        disabled={!canPurge || busy !== null}
+      >
         Clear all data
       </button>
+      {!canPurge ? <p className="muted hint">Your role cannot clear all workspace data.</p> : null}
 
       <ConfirmDialog
         open={confirmClear}
         title="Clear all data?"
-        message="This permanently deletes every assessment, target, scan, finding, checklist and activity entry. This cannot be undone."
-        confirmLabel="Clear all data"
+        message="This removes every assessment, target, scan, finding, checklist and score snapshot from the server. Activity history is retained. Use Undo from the confirmation toast if you clear by mistake."
+        confirmLabel={busy === 'clear' ? 'Clearing…' : 'Clear all data'}
         danger
+        confirmDisabled={busy === 'clear'}
         onCancel={() => setConfirmClear(false)}
-        onConfirm={() => {
-          clearAllData();
-          setConfirmClear(false);
-        }}
+        onConfirm={() => void handleClear()}
       />
     </div>
   );

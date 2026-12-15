@@ -1,47 +1,20 @@
 /**
  * Repository layer: the single persistence boundary the app talks to.
  *
- * Today it is backed by localStorage (the data set is small), but every method
- * is async and shaped to match the planned `/api/v1/*` endpoints so it can be
- * swapped for real HTTP calls without touching the UI.
- *
- * Endpoint shape kept in mind:
- *   scans/import/zap · scans · findings · findings/{id}/verify · reports · targets
+ * The server is authoritative. The whole workspace document is loaded and
+ * saved through `/api/v1/workspace-data`; the API stores normalized domain
+ * tables. A one-time legacy localStorage import is kept so existing browser
+ * data is not lost when the app first loads after the server migration.
  */
 
+import { apiFetch } from '../lib/api';
 import { DEFAULT_PROFILE, type Workspace } from '../types';
 
-const STORAGE_KEY = 'gauge.workspace.v1';
+const LEGACY_STORAGE_KEY = 'gauge.workspace.v1';
+const WORKSPACE_ENDPOINT = '/api/v1/workspace-data';
 
-/* ---------- storage abstraction (localStorage + in-memory fallback) ---------- */
-
-const memory = new Map<string, string>();
-
-function readRaw(): string | null {
-  try {
-    const v = window.localStorage.getItem(STORAGE_KEY);
-    return v !== null ? v : (memory.get(STORAGE_KEY) ?? null);
-  } catch {
-    return memory.get(STORAGE_KEY) ?? null;
-  }
-}
-
-function writeRaw(value: string): void {
-  memory.set(STORAGE_KEY, value);
-  try {
-    window.localStorage.setItem(STORAGE_KEY, value);
-  } catch {
-    /* localStorage unavailable — in-memory fallback keeps the session working. */
-  }
-}
-
-function clearRaw(): void {
-  memory.delete(STORAGE_KEY);
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    /* ignore */
-  }
+interface WorkspaceResponse {
+  data: Workspace;
 }
 
 export function emptyWorkspace(): Workspace {
@@ -58,6 +31,23 @@ export function emptyWorkspace(): Workspace {
   };
 }
 
+function hydrateWorkspace(input: Partial<Workspace> | null | undefined): Workspace {
+  const base = emptyWorkspace();
+  const pick = <T>(key: keyof Workspace, fallback: T): T => (input?.[key] as T) ?? fallback;
+
+  return {
+    assessments: pick('assessments', base.assessments),
+    targets: pick('targets', base.targets),
+    scans: pick('scans', base.scans),
+    recon: pick('recon', base.recon),
+    findings: pick('findings', base.findings),
+    checklists: pick('checklists', base.checklists),
+    activity: pick('activity', base.activity),
+    snapshots: pick('snapshots', base.snapshots),
+    profile: { ...base.profile, ...(input?.profile ?? {}) },
+  };
+}
+
 /** Parse and validate a workspace JSON document; throws a friendly Error. */
 export function parseWorkspace(json: string): Workspace {
   let data: unknown;
@@ -70,56 +60,90 @@ export function parseWorkspace(json: string): Workspace {
   if (!ws || typeof ws !== 'object' || !Array.isArray(ws.findings)) {
     throw new Error('That file is not a GAUGE workspace backup.');
   }
-  const base = emptyWorkspace();
-  const pick = <T>(key: keyof Workspace, fallback: T): T => (ws[key] as T) ?? fallback;
-  return {
-    assessments: pick('assessments', base.assessments),
-    targets: pick('targets', base.targets),
-    scans: pick('scans', base.scans),
-    recon: pick('recon', base.recon),
-    findings: pick('findings', base.findings),
-    checklists: pick('checklists', base.checklists),
-    activity: pick('activity', base.activity),
-    snapshots: pick('snapshots', base.snapshots),
-    profile: { ...base.profile, ...(ws.profile ?? {}) },
-  };
+
+  return hydrateWorkspace(ws);
 }
 
-/* ------------------------------ core interface ------------------------------ */
+function isEmptyWorkspace(workspace: Workspace): boolean {
+  return (
+    workspace.assessments.length === 0 &&
+    workspace.targets.length === 0 &&
+    workspace.scans.length === 0 &&
+    workspace.recon.length === 0 &&
+    workspace.findings.length === 0 &&
+    workspace.checklists.length === 0 &&
+    workspace.snapshots.length === 0
+  );
+}
+
+function readLegacyRaw(): string | null {
+  try {
+    return window.localStorage.getItem(LEGACY_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function clearLegacyRaw(): void {
+  try {
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+async function fetchWorkspace(): Promise<Workspace> {
+  const response = await apiFetch<WorkspaceResponse>(WORKSPACE_ENDPOINT);
+  return hydrateWorkspace(response.data);
+}
+
+async function saveWorkspaceDocument(workspace: Workspace): Promise<Workspace> {
+  const response = await apiFetch<WorkspaceResponse>(WORKSPACE_ENDPOINT, {
+    method: 'PUT',
+    json: workspace,
+  });
+
+  return hydrateWorkspace(response.data);
+}
+
+/** Move legacy browser data to the server once, without overwriting real data. */
+async function migrateLegacyWorkspace(serverWorkspace: Workspace): Promise<Workspace> {
+  const raw = readLegacyRaw();
+  if (!raw || !isEmptyWorkspace(serverWorkspace)) return serverWorkspace;
+
+  let legacy: Workspace;
+  try {
+    legacy = parseWorkspace(raw);
+  } catch {
+    return serverWorkspace;
+  }
+
+  const saved = await saveWorkspaceDocument(legacy);
+  clearLegacyRaw();
+  return saved;
+}
 
 export const repository = {
   async loadWorkspace(): Promise<Workspace> {
-    const raw = readRaw();
-    if (!raw) return emptyWorkspace();
-    try {
-      return parseWorkspace(raw);
-    } catch {
-      // Corrupt local data: start clean rather than crash the app.
-      return emptyWorkspace();
-    }
+    const serverWorkspace = await fetchWorkspace();
+    return migrateLegacyWorkspace(serverWorkspace);
   },
 
   async saveWorkspace(workspace: Workspace): Promise<void> {
-    writeRaw(JSON.stringify(workspace));
+    await saveWorkspaceDocument(workspace);
   },
 
   async exportWorkspace(): Promise<string> {
-    const raw = readRaw();
-    if (!raw) return JSON.stringify(emptyWorkspace(), null, 2);
-    try {
-      return JSON.stringify(parseWorkspace(raw), null, 2);
-    } catch {
-      return JSON.stringify(emptyWorkspace(), null, 2);
-    }
+    const workspace = await fetchWorkspace();
+    return JSON.stringify(workspace, null, 2);
   },
 
   async importWorkspace(json: string): Promise<Workspace> {
-    const workspace = parseWorkspace(json);
-    writeRaw(JSON.stringify(workspace));
-    return workspace;
+    return saveWorkspaceDocument(parseWorkspace(json));
   },
 
   async clear(): Promise<void> {
-    clearRaw();
+    clearLegacyRaw();
+    await saveWorkspaceDocument(emptyWorkspace());
   },
 };

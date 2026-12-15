@@ -114,4 +114,16 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Password History
+    |--------------------------------------------------------------------------
+    |
+    | Number of previous password hashes checked when a password is changed or
+    | reset. Set to 0 to disable reuse protection.
+    |
+    */
+
+    'password_history' => (int) env('AUTH_PASSWORD_HISTORY', 5),
+
 ];

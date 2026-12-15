@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useSession } from '../auth/SessionContext';
 import { computeScore, scoreBand } from '../lib/scoring';
 import { todayISO, timestampNow } from '../lib/time';
 import { parseNmapReport, parseZapReport, dedupeZapAlerts, type NmapReport, type ZapReport } from '../data/parsers';
@@ -65,6 +66,8 @@ interface AppStoreValue {
 
   loading: boolean;
   error: string | null;
+  saveError: string | null;
+  saving: boolean;
   toasts: Toast[];
 
   selectedFindings: Finding[];
@@ -78,8 +81,9 @@ interface AppStoreValue {
   ai: AiStatus;
 
   selectAssessment: (id: string | null) => void;
-  setRole: (role: Role) => void;
   setUserName: (name: string) => void;
+  /** Sync the authenticated identity into the local workspace profile (no toast). */
+  setIdentity: (name: string, role: Role) => void;
 
   createAssessment: (input: { name: string; targetId?: string | null; assessor: string; dates?: string }) => Assessment | null;
   updateAssessment: (id: string, patch: Partial<Assessment>) => boolean;
@@ -117,8 +121,10 @@ interface AppStoreValue {
 
   exportWorkspace: () => Promise<string>;
   importWorkspace: (json: string) => Promise<boolean>;
-  clearAllData: () => void;
+  clearAllData: () => Promise<boolean>;
   undoDelete: () => boolean;
+  retrySave: () => Promise<boolean>;
+  reloadWorkspace: () => Promise<void>;
 
   toast: (message: string, kind?: Toast['kind'], action?: Toast['action']) => void;
   dismissToast: (id: number) => void;
@@ -161,39 +167,136 @@ function appendSnapshot(ws: Workspace, assessmentId: string): Workspace {
 }
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
+  const { status, session, hasPermission } = useSession();
+  const activeWorkspaceId = session?.active_workspace?.id ?? null;
   const [workspace, setWorkspace] = useState<Workspace>(() => emptyWorkspace());
   const workspaceRef = useRef<Workspace>(workspace);
   const [selectedAssessmentId, setSelectedAssessmentId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const deletedRef = useRef<Workspace | null>(null);
+  const skipNextSaveRef = useRef(true);
 
-  useEffect(() => {
-    let cancelled = false;
-    repository
-      .loadWorkspace()
-      .then((ws) => {
-        if (cancelled) return;
-        workspaceRef.current = ws;
-        setWorkspace(ws);
-        setSelectedAssessmentId(ws.assessments[0]?.id ?? null);
-        setLoading(false);
+  // Only one workspace document may be in flight at a time. Serializing writes
+  // prevents an older full-document PUT from overwriting a newer one.
+  const loadedWorkspaceIdRef = useRef<string | null>(null);
+  const loadRequestRef = useRef(0);
+  const saveGenerationRef = useRef(0);
+  const persistChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const pendingPersistCountRef = useRef(0);
+
+  const enqueuePersist = useCallback(<T,>(operation: () => Promise<T>): Promise<T> => {
+    pendingPersistCountRef.current += 1;
+    setSaving(true);
+    const run = persistChainRef.current.catch(() => undefined).then(operation);
+    persistChainRef.current = run.catch(() => undefined);
+    void run
+      .finally(() => {
+        pendingPersistCountRef.current -= 1;
+        if (pendingPersistCountRef.current === 0) {
+          setSaving(false);
+        }
       })
-      .catch(() => {
-        if (cancelled) return;
-        setError('Could not load saved data.');
-        setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => undefined);
+    return run;
   }, []);
 
+  const loadWorkspaceData = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
+    saveGenerationRef.current += 1;
+    loadedWorkspaceIdRef.current = null;
+    setError(null);
+    setSaveError(null);
+
+    const empty = emptyWorkspace();
+    if (status === 'authenticated') {
+      // Keep the signed-in identity visible while loading or if the load fails.
+      empty.profile = { ...workspaceRef.current.profile };
+    }
+    workspaceRef.current = empty;
+    setWorkspace(empty);
+    setSelectedAssessmentId(null);
+
+    if (status !== 'authenticated' || !activeWorkspaceId) {
+      setLoading(false);
+      return;
+    }
+
+    skipNextSaveRef.current = true;
+    setLoading(true);
+
+    try {
+      const loaded = await repository.loadWorkspace();
+      if (requestId !== loadRequestRef.current) return;
+      workspaceRef.current = loaded;
+      setWorkspace(loaded);
+      setSelectedAssessmentId(loaded.assessments[0]?.id ?? null);
+      loadedWorkspaceIdRef.current = activeWorkspaceId;
+      skipNextSaveRef.current = true;
+      setLoading(false);
+    } catch (err) {
+      if (requestId !== loadRequestRef.current) return;
+      setError(err instanceof Error ? err.message : 'Could not load saved data.');
+      setLoading(false);
+    }
+  }, [status, activeWorkspaceId]);
+
   useEffect(() => {
-    if (loading) return;
-    repository.saveWorkspace(workspace).catch(() => {});
-  }, [workspace, loading]);
+    void loadWorkspaceData();
+  }, [loadWorkspaceData]);
+
+  useEffect(() => {
+    if (loading || error) return;
+    if (status !== 'authenticated' || !activeWorkspaceId) return;
+    if (loadedWorkspaceIdRef.current !== activeWorkspaceId) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+
+    const generation = saveGenerationRef.current;
+    const workspaceId = activeWorkspaceId;
+    const snapshot = workspace;
+
+    void enqueuePersist(() => {
+      if (generation !== saveGenerationRef.current || loadedWorkspaceIdRef.current !== workspaceId) {
+        return Promise.resolve();
+      }
+      return repository.saveWorkspace(snapshot);
+    })
+      .then(() => {
+        if (generation === saveGenerationRef.current) {
+          setSaveError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (generation === saveGenerationRef.current) {
+          setSaveError(err instanceof Error ? err.message : 'Could not save changes to the server.');
+        }
+      });
+  }, [workspace, loading, error, status, activeWorkspaceId, enqueuePersist]);
+
+  const retrySave = useCallback(async (): Promise<boolean> => {
+    if (status !== 'authenticated' || !activeWorkspaceId) return false;
+    if (loadedWorkspaceIdRef.current !== activeWorkspaceId) return false;
+
+    const generation = saveGenerationRef.current;
+    try {
+      await enqueuePersist(() => repository.saveWorkspace(workspaceRef.current));
+      if (generation === saveGenerationRef.current) {
+        setSaveError(null);
+      }
+      return true;
+    } catch (err) {
+      if (generation === saveGenerationRef.current) {
+        setSaveError(err instanceof Error ? err.message : 'Could not save changes to the server.');
+      }
+      return false;
+    }
+  }, [status, activeWorkspaceId, enqueuePersist]);
 
   /** Apply a mutation against the freshest workspace (avoids stale closures). */
   const commit = (updater: (prev: Workspace) => Workspace): Workspace => {
@@ -214,9 +317,29 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const band = scoreBand(score);
   const hasFindings = selectedFindings.length > 0;
   const pendingCount = selectedFindings.filter((f) => f.status === 'Pending').length;
-  const canMutate = role !== 'Viewer';
-  const canMarkFixed = role === 'Assessor' || role === 'Admin';
-  const isAdmin = role === 'Admin';
+  const canMutate = [
+    'assessments.create',
+    'assessments.update',
+    'assessments.delete',
+    'targets.create',
+    'targets.update',
+    'targets.delete',
+    'scans.run',
+    'scans.delete',
+    'recon.import',
+    'recon.delete',
+    'findings.create',
+    'findings.update',
+    'findings.delete',
+    'findings.verify',
+    'findings.remediate',
+    'findings.mark_fixed',
+    'checklists.manage',
+    'reports.generate',
+    'ai.run',
+  ].some((permission) => hasPermission(permission));
+  const canMarkFixed = hasPermission('findings.mark_fixed');
+  const isAdmin = hasPermission('members.update_role');
 
   const toast = (message: string, kind: Toast['kind'] = 'info', action?: Toast['action']) => {
     toastCounter += 1;
@@ -229,8 +352,6 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const selectAssessment = (id: string | null) => setSelectedAssessmentId(id);
 
-  const setRole = (next: Role) => commit((prev) => ({ ...prev, profile: { ...prev.profile, role: next } }));
-
   const setUserName = (name: string) => {
     const trimmed = name.trim();
     if (!trimmed) {
@@ -239,6 +360,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     }
     commit((prev) => ({ ...prev, profile: { ...prev.profile, userName: trimmed } }));
     toast('Profile updated.', 'success');
+  };
+
+  const setIdentity = (name: string, nextRole: Role) => {
+    const profile = workspaceRef.current.profile;
+    if (profile.userName === name && profile.role === nextRole) return;
+    commit((prev) => ({ ...prev, profile: { ...prev.profile, userName: name, role: nextRole } }));
   };
 
   /* ----------------------------- assessments ----------------------------- */
@@ -536,8 +663,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   /* ------------------------------- verdicts ------------------------------ */
 
   const setVerdict: AppStoreValue['setVerdict'] = (id, status, note) => {
-    if (role === 'Viewer') {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('findings.verify')) {
+      toast('You do not have permission to verify findings.', 'error');
       return false;
     }
     if (status === 'Rejected' && !note?.trim()) {
@@ -563,8 +690,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   };
 
   const addNote: AppStoreValue['addNote'] = (id, note) => {
-    if (role === 'Viewer') {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('findings.update')) {
+      toast('You do not have permission to edit findings.', 'error');
       return false;
     }
     if (!note.trim()) return false;
@@ -576,8 +703,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const resetToPending: AppStoreValue['resetToPending'] = (id) => setVerdict(id, 'Pending');
 
   const setRemediation: AppStoreValue['setRemediation'] = (id, patch) => {
-    if (role === 'Viewer') {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('findings.remediate')) {
+      toast('You do not have permission to manage remediation.', 'error');
       return false;
     }
     if (patch.status === 'Fixed') {
@@ -604,7 +731,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const markFixed: AppStoreValue['markFixed'] = (id, retestNote) => {
     if (!canMarkFixed) {
-      toast('Only an Assessor can mark Fixed.', 'error');
+      toast('You do not have permission to mark findings Fixed.', 'error');
       return false;
     }
     if (!retestNote.trim()) {
@@ -627,8 +754,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   /* ------------------------------ AI assessor ----------------------------- */
 
   const runAiInterpretation: AppStoreValue['runAiInterpretation'] = async (id) => {
-    if (!canMutate) {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('ai.run')) {
+      toast('You do not have permission to run AI analysis.', 'error');
       return false;
     }
     const finding = workspaceRef.current.findings.find((f) => f.id === id);
@@ -659,8 +786,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   };
 
   const runAiRemediation: AppStoreValue['runAiRemediation'] = async (id) => {
-    if (!canMutate) {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('ai.run')) {
+      toast('You do not have permission to run AI analysis.', 'error');
       return false;
     }
     const finding = workspaceRef.current.findings.find((f) => f.id === id);
@@ -725,8 +852,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   };
 
   const setChecklistItem: AppStoreValue['setChecklistItem'] = (checklistId, itemId, status, note) => {
-    if (role === 'Viewer') {
-      toast('Viewer role cannot change data.', 'error');
+    if (!hasPermission('checklists.manage')) {
+      toast('You do not have permission to manage checklists.', 'error');
       return false;
     }
     commit((prev) =>
@@ -741,14 +868,32 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   /* --------------------------- data management --------------------------- */
 
-  const exportWorkspace = () => repository.exportWorkspace();
+  const exportWorkspace: AppStoreValue['exportWorkspace'] = async () => {
+    if (!hasPermission('data.export')) {
+      const message = 'You do not have permission to export workspace data.';
+      toast(message, 'error');
+      throw new Error(message);
+    }
+
+    // Export the server state only after any queued autosaves have settled.
+    await persistChainRef.current.catch(() => undefined);
+    return repository.exportWorkspace();
+  };
 
   const importWorkspace: AppStoreValue['importWorkspace'] = async (json) => {
+    if (!hasPermission('data.import')) {
+      toast('You do not have permission to import workspace data.', 'error');
+      return false;
+    }
+
     try {
-      const ws = await repository.importWorkspace(json);
+      const ws = await enqueuePersist(() => repository.importWorkspace(json));
+      saveGenerationRef.current += 1;
       workspaceRef.current = ws;
       setWorkspace(ws);
       setSelectedAssessmentId(ws.assessments[0]?.id ?? null);
+      skipNextSaveRef.current = true;
+      setSaveError(null);
       toast('Workspace imported.', 'success');
       return true;
     } catch (e) {
@@ -757,14 +902,31 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const clearAllData = () => {
-    deletedRef.current = workspaceRef.current;
+  const clearAllData: AppStoreValue['clearAllData'] = async () => {
+    if (!hasPermission('data.purge')) {
+      toast('You do not have permission to clear all workspace data.', 'error');
+      return false;
+    }
+
+    const previous = workspaceRef.current;
+    try {
+      await enqueuePersist(() => repository.clear());
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not clear workspace data.', 'error');
+      return false;
+    }
+
+    // Any save queued behind the clear contains the data we just removed.
+    saveGenerationRef.current += 1;
+    deletedRef.current = previous;
     const next = emptyWorkspace();
-    next.profile = { ...workspaceRef.current.profile };
-    void repository.clear();
+    next.profile = { ...previous.profile };
+    skipNextSaveRef.current = true;
     commit((prev) => withActivity({ ...next, profile: prev.profile }, 'Cleared all data', 'workspace'));
     setSelectedAssessmentId(null);
+    setSaveError(null);
     toast('All data cleared.', 'success', { label: 'Undo', onClick: () => undoDelete() });
+    return true;
   };
 
   const undoDelete = (): boolean => {
@@ -791,6 +953,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     userName,
     loading,
     error,
+    saveError,
+    saving,
     toasts,
     selectedFindings,
     score,
@@ -802,8 +966,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     isAdmin,
     ai: aiStatus(),
     selectAssessment,
-    setRole,
     setUserName,
+    setIdentity,
     createAssessment,
     updateAssessment,
     deleteAssessment,
@@ -833,6 +997,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     importWorkspace,
     clearAllData,
     undoDelete,
+    retrySave,
+    reloadWorkspace: loadWorkspaceData,
     toast,
     dismissToast,
   };

@@ -192,7 +192,7 @@ export function Verification() {
 
       <section className="panel verdict" role="group" aria-label="Your verdict">
         <h3 className="block-label">Your verdict</h3>
-        {!canMutate ? <p className="muted">Viewer role cannot change data.</p> : null}
+        {!canMutate ? <p className="muted">You do not have permission to change findings.</p> : null}
         <label className="field-label" htmlFor="verify-note">
           Note (required to reject; recorded for Confirm)
         </label>
