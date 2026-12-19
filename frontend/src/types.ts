@@ -73,7 +73,7 @@ export interface Finding {
   /** Note recorded by an assessor; required when Rejecting, stored for any verdict. */
   verdictNote?: string;
   remediation?: Remediation;
-  /* ZAP-specific (for de-duplication + traceability) */
+  /** Scanner rule identifier: ZAP pluginid or Nuclei template-id. */
   pluginId?: string;
   cweid?: string;
   method?: string;

@@ -6,11 +6,9 @@ import { inDateWindow, todayISO } from '../../lib/time';
 import {
   fetchNucleiReport,
   getNucleiScan,
-  nucleiHealth,
   sleep,
   startNucleiScan,
   type LiveScanTarget,
-  type NucleiHealthResponse,
   type NucleiScanStatus,
 } from '../../lib/scannerApi';
 
@@ -29,8 +27,17 @@ type Phase = 'setup' | 'running' | 'done';
 const POLL_INTERVAL_MS = 1500;
 const MAX_POLL_ATTEMPTS = 600;
 
+const NUCLEI_UNAVAILABLE_MESSAGE =
+  'Nuclei is not installed or cannot run. Manual Nuclei JSONL import is still available.';
+
 function errorText(e: unknown, fallback = 'Something went wrong.'): string {
   return e instanceof Error ? e.message : fallback;
+}
+
+function scanFailureText(message: string): string {
+  return /nuclei.*not installed|not installed.*nuclei|cannot run/i.test(message)
+    ? NUCLEI_UNAVAILABLE_MESSAGE
+    : message;
 }
 
 function targetToUrl(target: Target | undefined): string {
@@ -97,7 +104,6 @@ export function LiveNucleiDialog({
   const [preview, setPreview] = useState<NucleiImportPreview | null>(null);
   const [reportText, setReportText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [health, setHealth] = useState<NucleiHealthResponse | null>(null);
 
   const cancelled = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -124,20 +130,6 @@ export function LiveNucleiDialog({
     return () => {
       cancelled.current = true;
       window.removeEventListener('keydown', onKey);
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    nucleiHealth()
-      .then((h) => {
-        if (active) setHealth(h);
-      })
-      .catch(() => {
-        if (active) setHealth({ ok: false });
-      });
-    return () => {
-      active = false;
     };
   }, []);
 
@@ -182,7 +174,7 @@ export function LiveNucleiDialog({
       });
     } catch (e) {
       setPhase('setup');
-      setError(errorText(e));
+      setError(scanFailureText(errorText(e)));
       return;
     }
 
@@ -215,7 +207,7 @@ export function LiveNucleiDialog({
     setPhase('done');
 
     if (current.status === 'failed') {
-      setError(current.error ?? current.message ?? 'Scan failed.');
+      setError(scanFailureText(current.error ?? current.message ?? 'Scan failed.'));
       return;
     }
 
@@ -268,7 +260,6 @@ export function LiveNucleiDialog({
   const progress = clampProgress(scan?.progress ?? 0);
   const logLines = (scan?.log ?? []).slice(-14);
   const running = phase === 'running';
-  const nucleiUnavailable = health !== null && (!health.ok || !health.nuclei?.installed);
   const completedNoResults = phase === 'done' && scan?.status === 'completed' && reportText !== null && reportText.trim() === '';
   const completedWithResults = phase === 'done' && scan?.status === 'completed' && !completedNoResults;
 
@@ -318,12 +309,6 @@ export function LiveNucleiDialog({
             {selectedTarget && !targetInScope(selectedTarget) ? (
               <p className="field-error" role="alert">
                 This target is not in an active authorization window or has no authorization reference. The server will reject out-of-scope scans.
-              </p>
-            ) : null}
-
-            {nucleiUnavailable ? (
-              <p className="field-error" role="alert">
-                Nuclei is not installed or cannot run. Manual Nuclei JSONL import is still available.
               </p>
             ) : null}
 

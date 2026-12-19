@@ -383,7 +383,12 @@ export function Findings() {
                   <div><dt>Endpoint</dt><dd className="mono">{selected.endpoint}</dd></div>
                   <div><dt>Date</dt><dd className="mono">{selected.date}</dd></div>
                   {selected.remediation ? <div><dt>Remediation</dt><dd>{selected.remediation.status}</dd></div> : null}
-                  {selected.pluginId ? <div><dt>ZAP plugin</dt><dd className="mono">{selected.pluginId}</dd></div> : null}
+                  {selected.pluginId ? (
+                    <div>
+                      <dt>{selected.source === 'OWASP ZAP' ? 'ZAP plugin' : selected.source === 'Nuclei' ? 'Nuclei template' : 'Scanner rule'}</dt>
+                      <dd className="mono">{selected.pluginId}</dd>
+                    </div>
+                  ) : null}
                   {selected.cweid ? <div><dt>CWE</dt><dd className="mono">{selected.cweid}</dd></div> : null}
                 </dl>
               </aside>

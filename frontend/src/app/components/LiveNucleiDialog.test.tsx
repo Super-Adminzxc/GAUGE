@@ -7,14 +7,12 @@ import { LiveNucleiDialog } from './LiveNucleiDialog';
 const startNucleiScan = vi.fn();
 const getNucleiScan = vi.fn();
 const fetchNucleiReport = vi.fn();
-const nucleiHealth = vi.fn();
 const sleep = vi.fn(async (_ms: number) => {});
 
 vi.mock('../../lib/scannerApi', () => ({
   startNucleiScan: (...args: unknown[]) => startNucleiScan(...args),
   getNucleiScan: (...args: unknown[]) => getNucleiScan(...args),
   fetchNucleiReport: (...args: unknown[]) => fetchNucleiReport(...args),
-  nucleiHealth: () => nucleiHealth(),
   sleep: (ms: number) => sleep(ms),
 }));
 
@@ -81,7 +79,6 @@ function renderDialog(
 
 describe('LiveNucleiDialog', () => {
   it('requires authorization confirmation before starting', () => {
-    nucleiHealth.mockResolvedValue({ ok: true, nuclei: { installed: true, version: '3.3.7' } });
     renderDialog();
 
     const runScan = screen.getByRole('button', { name: 'Run scan' }) as HTMLButtonElement;
@@ -92,17 +89,49 @@ describe('LiveNucleiDialog', () => {
     expect(startNucleiScan).not.toHaveBeenCalled();
   });
 
-  it('shows unavailable health guidance while keeping manual import mentioned', async () => {
-    nucleiHealth.mockResolvedValue({ ok: false, nuclei: { installed: false } });
+  it('lets the user start a scan without an upfront unavailable warning', () => {
     renderDialog();
 
+    expect(screen.queryByText(/Nuclei is not installed or cannot run/i)).toBeNull();
+    expect(screen.queryByText(/Manual Nuclei JSONL import is still available/i)).toBeNull();
+    expect(startNucleiScan).not.toHaveBeenCalled();
+  });
+
+  it('shows unavailable guidance only after a scan fails because Nuclei is missing', async () => {
+    startNucleiScan.mockResolvedValue({
+      id: '01M97GCHMRRYFG9SNQKH0TDCG7',
+      status: 'pending',
+      progress: 0,
+      message: 'Queued',
+      profile: 'safe',
+      report_available: false,
+      url: 'https://example.com',
+    });
+    getNucleiScan.mockResolvedValue({
+      id: '01M97GCHMRRYFG9SNQKH0TDCG7',
+      status: 'failed',
+      progress: 100,
+      message: 'Scan failed',
+      profile: 'safe',
+      report_available: false,
+      url: 'https://example.com',
+      error: 'Nuclei is not installed. Set NUCLEI_PATH or install Nuclei and make nuclei available on PATH.',
+    });
+
+    renderDialog();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /I am authorized to test this target/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run scan' }));
+
     await waitFor(() =>
-      expect(screen.getByText(/Nuclei is not installed or cannot run\. Manual Nuclei JSONL import is still available\./i)).toBeTruthy(),
+      expect(
+        screen.getByText(/Nuclei is not installed or cannot run\. Manual Nuclei JSONL import is still available\./i),
+      ).toBeTruthy(),
     );
+    expect(startNucleiScan).toHaveBeenCalledTimes(1);
   });
 
   it('sends only safe profile fields, polls to completion, previews, and imports the JSONL report', async () => {
-    nucleiHealth.mockResolvedValue({ ok: true, nuclei: { installed: true, version: '3.3.7' } });
     startNucleiScan.mockResolvedValue({
       id: '01M97GCHMRRYFG9SNQKH0TDCG7',
       status: 'pending',
@@ -158,7 +187,6 @@ describe('LiveNucleiDialog', () => {
   });
 
   it('handles an empty completed scan and records a zero-result scan', async () => {
-    nucleiHealth.mockResolvedValue({ ok: true, nuclei: { installed: true } });
     startNucleiScan.mockResolvedValue({
       id: '01M97GCHMRRYFG9SNQKH0TDCG7',
       status: 'pending',
@@ -193,7 +221,6 @@ describe('LiveNucleiDialog', () => {
   });
 
   it('surfaces failed scans without attempting to fetch a report', async () => {
-    nucleiHealth.mockResolvedValue({ ok: true, nuclei: { installed: true } });
     startNucleiScan.mockResolvedValue({
       id: '01M97GCHMRRYFG9SNQKH0TDCG7',
       status: 'pending',
