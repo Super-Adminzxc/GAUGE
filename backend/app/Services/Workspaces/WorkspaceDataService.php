@@ -300,7 +300,7 @@ class WorkspaceDataService
             fn ($artifact): bool => $artifact->kind === ScanArtifactKind::Raw && $artifact->path === 'raw-output',
         ) ?? $scan->artifacts->firstWhere('kind', ScanArtifactKind::Raw);
 
-        return [
+        $payload = [
             'id' => $this->clientId($scan),
             'assessmentId' => $assessmentClientIds[$scan->assessment_id] ?? $scan->assessment_id,
             'targetName' => $scan->target_name ?? $scan->target?->name ?? '',
@@ -314,6 +314,15 @@ class WorkspaceDataService
             'openPortCount' => (int) $scan->open_port_count,
             'rawOutput' => $artifact?->content ?? '',
         ];
+
+        if ($scan->tool === ScanTool::Nuclei) {
+            $issueCount = is_array($scan->request_payload) && isset($scan->request_payload['issue_count'])
+                ? (int) $scan->request_payload['issue_count']
+                : (int) $scan->finding_count;
+            $payload['issueCount'] = $issueCount;
+        }
+
+        return $payload;
     }
 
     /**
@@ -974,12 +983,19 @@ class WorkspaceDataService
 
             $importedAt = $this->parseDateTime($data['importedAt'] ?? null) ?? now();
 
+            $tool = $this->scanTool($data['tool']);
+            $requestPayload = is_array($scan->request_payload) ? $scan->request_payload : [];
+
+            if ($tool === ScanTool::Nuclei || array_key_exists('issueCount', $data)) {
+                $requestPayload['issue_count'] = (int) ($data['issueCount'] ?? $data['findingCount'] ?? 0);
+            }
+
             $scan->fill([
                 'assessment_id' => $assessment->id,
                 'client_id' => $data['id'],
                 'origin' => ScanOrigin::Import,
                 'target_name' => $this->nullableString($data['targetName'] ?? null),
-                'tool' => $this->scanTool($data['tool']),
+                'tool' => $tool,
                 'status' => $this->scanStatus($data['status']),
                 'source_file' => $this->nullableString($data['sourceFile'] ?? null),
                 'started_at' => $importedAt,
@@ -988,6 +1004,7 @@ class WorkspaceDataService
                 'finding_count' => (int) $data['findingCount'],
                 'host_count' => (int) $data['hostCount'],
                 'open_port_count' => (int) $data['openPortCount'],
+                'request_payload' => $requestPayload !== [] ? $requestPayload : null,
                 'created_at' => $importedAt,
             ]);
             $scan->save();
@@ -1853,6 +1870,7 @@ class WorkspaceDataService
             'findingCount' => (int) $scan['findingCount'],
             'hostCount' => (int) $scan['hostCount'],
             'openPortCount' => (int) $scan['openPortCount'],
+            'issueCount' => $scan['tool'] === 'Nuclei' ? (int) ($scan['issueCount'] ?? $scan['findingCount'] ?? 0) : null,
             'rawOutput' => hash('sha256', (string) ($scan['rawOutput'] ?? '')),
         ]);
     }

@@ -58,6 +58,35 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Nuclei
+    |--------------------------------------------------------------------------
+    |
+    | Nuclei live scanning runs a fixed, non-DAST template tag profile against
+    | a single authorized HTTP(S) URL. Set NUCLEI_PATH to the nuclei executable,
+    | or leave it empty to use nuclei/nuclei.exe on PATH.
+    |
+    */
+
+    'nuclei' => [
+        'path' => env('NUCLEI_PATH'),
+
+        'timeout' => (int) env('NUCLEI_TIMEOUT', 600),
+
+        'max_log_lines' => (int) env('NUCLEI_MAX_LOG_LINES', 300),
+
+        'max_report_bytes' => 10 * 1024 * 1024,
+
+        'max_results' => 5000,
+
+        'templates' => env('NUCLEI_TEMPLATES'),
+
+        'tags' => 'cve,exposure,misconfig,tech',
+
+        'allow_private_targets' => (bool) env('NUCLEI_ALLOW_PRIVATE', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Scan job dispatch
     |--------------------------------------------------------------------------
     |

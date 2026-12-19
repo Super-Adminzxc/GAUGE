@@ -21,8 +21,11 @@ class ScanScopeValidator
      *
      * @throws ValidationException
      */
-    public function validate(string $url, array $target = []): void
-    {
+    public function validate(
+        string $url,
+        array $target = [],
+        string $privatePolicyKey = 'scanner.zap.allow_private_targets',
+    ): void {
         $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
         $host = parse_url($url, PHP_URL_HOST);
 
@@ -42,7 +45,7 @@ class ScanScopeValidator
         $this->validateScope($url, $host, $target);
         $this->validateExclusions($url, $host, $target);
         $this->validateAuthorizationWindow($target);
-        $this->validateTargetIsPublic($host);
+        $this->validateTargetIsPublic($host, $privatePolicyKey);
     }
 
     /**
@@ -154,15 +157,17 @@ class ScanScopeValidator
     /**
      * @throws ValidationException
      */
-    private function validateTargetIsPublic(string $host): void
+    private function validateTargetIsPublic(string $host, string $privatePolicyKey): void
     {
-        if ((bool) config('scanner.zap.allow_private_targets', false)) {
+        if ((bool) config($privatePolicyKey, false)) {
             return;
         }
 
+        $envHint = $this->privatePolicyEnvHint($privatePolicyKey);
+
         if ($host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local')) {
             throw ValidationException::withMessages([
-                'url' => 'Private, loopback and local targets are blocked. Set ZAP_ALLOW_PRIVATE=true for local testing.',
+                'url' => "Private, loopback and local targets are blocked. Set {$envHint}=true for local testing.",
             ]);
         }
 
@@ -181,10 +186,18 @@ class ScanScopeValidator
 
             if ($isPublic === false) {
                 throw ValidationException::withMessages([
-                    'url' => 'Private, loopback and reserved addresses are blocked. Set ZAP_ALLOW_PRIVATE=true for local testing.',
+                    'url' => "Private, loopback and reserved addresses are blocked. Set {$envHint}=true for local testing.",
                 ]);
             }
         }
+    }
+
+    private function privatePolicyEnvHint(string $privatePolicyKey): string
+    {
+        return match ($privatePolicyKey) {
+            'scanner.nuclei.allow_private_targets' => 'NUCLEI_ALLOW_PRIVATE',
+            default => 'ZAP_ALLOW_PRIVATE',
+        };
     }
 
     /**

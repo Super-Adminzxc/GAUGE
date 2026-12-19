@@ -45,7 +45,7 @@ export interface Finding {
   title: string;
   /** e.g. "POST /login" */
   endpoint: string;
-  /** "OWASP ZAP" | "Nmap" | "Assessor test" | … */
+  /** "OWASP ZAP" | "Nmap" | "Nuclei" | "Assessor test" | … */
   source: string;
   /** Created date (YYYY-MM-DD). */
   date: string;
@@ -111,7 +111,7 @@ export interface Target {
 }
 
 export type ScanStatus = 'pending' | 'running' | 'completed' | 'failed';
-export type ScanTool = 'OWASP ZAP' | 'Nmap';
+export type ScanTool = 'OWASP ZAP' | 'Nmap' | 'Nuclei';
 
 export interface Scan {
   id: string;
@@ -128,6 +128,8 @@ export interface Scan {
   findingCount: number;
   hostCount: number;
   openPortCount: number;
+  /** Number of unique results/issues imported from issue-based tools (e.g. Nuclei). */
+  issueCount?: number;
   /** Preserved raw scanner output, untouched. */
   rawOutput: string;
 }
@@ -203,7 +205,7 @@ export interface Workspace {
 }
 
 /** Known finding sources (used by the source filter). */
-export const SOURCES = ['OWASP ZAP', 'Nmap', 'Assessor test'] as const;
+export const SOURCES = ['OWASP ZAP', 'Nmap', 'Nuclei', 'Assessor test'] as const;
 
 export const SEVERITIES: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Informational'];
 export const STATUSES: Status[] = ['Pending', 'Confirmed', 'Rejected'];

@@ -44,6 +44,11 @@ class RbacEnforcementTest extends TestCase
             'confirm_authorized' => true,
         ])->assertForbidden()->assertJsonPath('permission', 'scans.run');
 
+        $this->postJson('/api/v1/nuclei/scans', [
+            'url' => 'https://example.com',
+            'confirm_authorized' => true,
+        ])->assertForbidden()->assertJsonPath('permission', 'scans.run');
+
         $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
             'email' => 'invitee@gauge.test',
             'role' => 'assessor',

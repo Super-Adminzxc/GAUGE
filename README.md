@@ -4,10 +4,10 @@ GAUGE is an AI-assisted security assessment platform for the RM Woodworks ERP in
 
 The repository is a monorepo with two applications:
 
-- `backend/` — Laravel REST API (PHP) + server-side OWASP ZAP and Nmap scanning.
+- `backend/` — Laravel REST API (PHP) + server-side OWASP ZAP, Nmap, and Nuclei scanning.
 - `frontend/` — React single-page application (Vite + TypeScript).
 
-> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend exposes API endpoints and runs server-side OWASP ZAP and Nmap scans. **Burp Suite** and **Nuclei** are designed and documented (see [Planned scanners](#planned-scanners-burp-suite--nuclei)) but are **not implemented in code yet**.
+> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend exposes API endpoints and runs server-side OWASP ZAP, Nmap, and Nuclei scans. **Burp Suite** is designed and documented (see [Planned scanners](#planned-scanners-burp-suite)) but is **not implemented in code yet**.
 
 ---
 
@@ -21,7 +21,7 @@ The repository is a monorepo with two applications:
 | Tool 1 | Nmap | Host, port, and service discovery |
 | Tool 2 | OWASP ZAP | Web application scanning / ZAP JSON import |
 | Tool 3 (planned) | Burp Suite Professional | REST API scanning / Burp XML import |
-| Tool 4 (planned) | Nuclei | Safe template scanning / Nuclei JSONL import |
+| Tool 4 | Nuclei | Safe template scanning / Nuclei JSONL import |
 | AI | Gemini API (server-side) | Interpretation, remediation, risk prioritization |
 | Deployment | Docker / Render | Hosting and demo environment |
 
@@ -60,10 +60,10 @@ src/
 ├── store/AppStore.tsx         # Single central store (all app state)
 ├── data/
 │   ├── repository.ts          # Persistence layer (localStorage; swappable for /api/v1)
-│   └── parsers.ts             # ZAP JSON + Nmap XML parsers (native JSON.parse/DOMParser)
+│   └── parsers.ts             # ZAP JSON + Nmap XML + Nuclei JSONL parsers (native JSON.parse/DOMParser)
 ├── lib/
 │   ├── ai.ts                  # Optional AI assessor (interpretation + remediation)
-│   ├── scannerApi.ts          # Typed client for /api/v1 ZAP + Nmap scan endpoints
+│   ├── scannerApi.ts          # Typed client for /api/v1 ZAP + Nmap + Nuclei scan endpoints
 │   ├── scoring.ts             # Score = 100 − weights of Confirmed (not Fixed) findings
 │   └── time.ts                # Local date/time helpers
 ├── app/
@@ -71,7 +71,7 @@ src/
 │   ├── Sidebar.tsx            # Flat nav + assessment selector
 │   ├── TopBar.tsx             # Search, notifications, demo role switcher
 │   ├── routeMeta.ts           # Route title/breadcrumb metadata
-│   ├── components/            # PageHeader, DataTable, FilterBar, badges, dialogs, LiveScanDialog, LiveNmapDialog, …
+│   ├── components/            # PageHeader, DataTable, FilterBar, badges, dialogs, LiveScanDialog, LiveNmapDialog, LiveNucleiDialog, …
 │   └── pages/                 # Overview, Assessments, Scanners, Findings, Verification, Reports, Settings
 ├── components/                # Logo, PostureGauge + landing-page components
 ├── pages/                     # Landing + Login (static previews)
@@ -84,7 +84,7 @@ The in-app menu is a single flat list: **Overview, Assessments, Scanners, Findin
 
 - **Overview** — first-run checklist, posture gauge (the only dial), counters, severity/status/source breakdown, real score history (with table views), recent findings and activity.
 - **Assessments** — create/edit/delete assessments; the detail page holds tabs for **Summary, Scope, Recon, Scans, Checklists, Findings, Reports**.
-- **Scanners** — the home for **OWASP ZAP** and **Nmap**: import (drag-and-drop or file picker, with a preview + confirm step), scan history, preserved raw output. Burp Suite and Nuclei are planned additions to the same two-column tool grid (they render in the next row, after ZAP and Nmap).
+- **Scanners** — the home for **OWASP ZAP**, **Nmap**, and **Nuclei**: import (drag-and-drop or file picker, with a preview + confirm step), live scanning, scan history, and preserved raw output. OWASP ZAP and Nmap occupy row 1 of the two-column tool grid, with Nuclei in row 2 (after Burp Suite once implemented).
 - **Findings** — filters/search/sort (persisted in the URL), two-column detail, human verdict, AI slot (always "not verified"), remediation for confirmed findings, manual "Add finding".
 - **Verification** — one-at-a-time pending queue with skip/undo.
 - **Reports** — 11-section picker, confirmed/pending/rejected separation, print to PDF, download JSON.
@@ -140,18 +140,17 @@ It is backed by `localStorage` today; swapping it for real HTTP calls should not
 - **OWASP ZAP** — traditional JSON (`site[].alerts[]`). `riskcode` 3/2/1/0 maps to High/Medium/Low/Informational (ZAP has no Critical). One finding per alert, evidence built from instances, ZAP `confidencedesc`, `reference` and `solution` preserved (the solution is the scanner's, not AI). Re-imports de-duplicate on `pluginid + endpoint` within an assessment.
 - **Nmap** — XML (`-oX`): hosts, hostnames, ports, services. Fills the Recon tabs (Hosts, Ports & Services, DNS). Optional "create informational findings from open ports and exposed versions" (off by default).
 - **Burp Suite** *(planned)* — XML export (`<issues><issue>…`). Severities `High`/`Medium`/`Low`/`Information` map to GAUGE severities; request/response evidence is truncated and base64-decoded only when flagged. De-duplicates on `source + type + host + path`, and always creates **Pending** findings.
-- **Nuclei** *(planned)* — JSONL (one JSON result per line, e.g. `nuclei -u <authorized URL> -jsonl -o report.jsonl`). Results map to Pending findings and preserve the raw JSONL on the scan.
+- **Nuclei** — JSONL or JSON array (`nuclei -u <authorized URL> -jsonl -o report.jsonl`). Maps severities (`critical`, `high`, `medium`, `low`, `info`, `unknown`) to GAUGE severities, de-duplicates on `source + template-id + matched-at` within an assessment, creates **Pending** findings only, preserves the raw JSONL byte-for-byte on the scan, and leaves recon untouched.
 
-### Planned scanners (Burp Suite + Nuclei)
+### Planned scanners (Burp Suite)
 
-These two scanners follow the same architecture, safety model, persistence, and API style as ZAP and Nmap, but **only their implementation guides exist today** — no backend routes, frontend cards, parsers, or env vars are implemented yet. The guides are the source of truth for implementing them:
+Burp Suite follows the same architecture, safety model, persistence, and API style as ZAP, Nmap, and Nuclei, but **only its implementation guide exists today** — no backend routes, frontend card, parser, or env vars are implemented yet.
 
 | Scanner | Guide | Import | Live scanning |
 |---|---|---|---|
 | Burp Suite Professional | [`BURP-DEV-SYSTEM-GUIDE.md`](BURP-DEV-SYSTEM-GUIDE.md) | Manual Burp XML (always available) | Burp Professional REST API (`BURP_API_URL` + server-side `BURP_API_KEY`) |
-| Nuclei | [`NUCLEI-DEV-SYSTEM-GUIDE.md`](NUCLEI-DEV-SYSTEM-GUIDE.md) | Nuclei JSONL (always available) | Local `nuclei` CLI / `NUCLEI_PATH` |
 
-Both are intended to appear as a **second row** in the Scanners tool grid, in the order **OWASP ZAP, Nmap, Burp Suite, Nuclei**. The existing cards, routes, settings, and tests must not be modified or reused in incompatible ways.
+When implemented, Burp Suite sits in row 2 of the Scanners tool grid before Nuclei, keeping the desktop order **OWASP ZAP, Nmap, Burp Suite, Nuclei**.
 
 #### Burp Suite (planned)
 
@@ -162,17 +161,6 @@ Both are intended to appear as a **second row** in the Scanners tool grid, in th
 - Planned backend artifacts: `request.json`, `status.json`, `report.xml`, `burp.log` under `backend/storage/app/scans/{id}`.
 - Planned routes: `GET /api/v1/burp/health`, `POST /api/v1/burp/scans`, `GET /api/v1/burp/scans/{id}`, `GET /api/v1/burp/scans/{id}/report`.
 - Planned env vars: `BURP_API_URL`, `BURP_API_KEY`, `BURP_CRAWL_CONFIGURATION`, `BURP_AUDIT_CONFIGURATION`, `BURP_SCAN_TIMEOUT`, `BURP_POLL_INTERVAL`, `BURP_MAX_LOG_LINES`, `BURP_ALLOW_PRIVATE`, `BURP_ALLOW_ACTIVE`.
-
-#### Nuclei (planned)
-
-- Non-DAST only: the fixed template tag allow-list is `cve,exposure,misconfig,tech`. No `-dast`, `-fuzz`, `-headless`, `-code`, `-file`, brute-force/default-login templates, OAST/Interactsh, or redirects.
-- Nuclei sends real requests, so it requires explicit authorization and the same server-side scope validation as ZAP and Nmap. It is not a passive scanner.
-- Only the single authorized URL is scanned, with bounded timeout, rate limit, retries, and output size. Private targets stay blocked unless `NUCLEI_ALLOW_PRIVATE=true`.
-- Planned backend artifacts: `request.json`, `status.json`, `report.jsonl`, `nuclei.log` under `backend/storage/app/scans/{id}`.
-- Planned routes: `GET /api/v1/nuclei/health`, `POST /api/v1/nuclei/scans`, `GET /api/v1/nuclei/scans/{id}`, `GET /api/v1/nuclei/scans/{id}/report`.
-- Planned env vars: `NUCLEI_PATH`, `NUCLEI_TIMEOUT`, `NUCLEI_MAX_LOG_LINES`, `NUCLEI_TEMPLATES`, `NUCLEI_ALLOW_PRIVATE`.
-
-Both scanners create **Pending** findings only; human verification, scoring, and AI advisory behavior stay unchanged.
 
 ### AI assessor (optional)
 
@@ -213,9 +201,9 @@ npm run build    # tsc + vite build
 npm test         # vitest
 ```
 
-## Running the backend (OWASP ZAP + Nmap live scanning)
+## Running the backend (OWASP ZAP + Nmap + Nuclei live scanning)
 
-The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No database is required for scanning: jobs are **file-backed** under `backend/storage/app/scans/{id}` (`request.json`, `status.json`, and either ZAP's `report.json` / `zap.log` or Nmap's `report.xml` / `nmap.log`). Scanning runs **server-side**; the browser never runs ZAP or Nmap.
+The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No database is required for scanning: jobs are **file-backed** under `backend/storage/app/scans/{id}` (`request.json`, `status.json`, and tool-specific files: ZAP's `report.json` / `zap.log`, Nmap's `report.xml` / `nmap.log`, or Nuclei's `report.jsonl` / `nuclei.log`). Scanning runs **server-side**; the browser never runs ZAP, Nmap, or Nuclei.
 
 ### Prerequisites
 
@@ -234,7 +222,9 @@ The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No da
 
 4. **Nmap.** Live Nmap scanning uses host/port discovery only. Install Nmap and make `nmap` / `nmap.exe` available on `PATH`, or set `NMAP_PATH` to the executable. On Windows, some scan types need Npcap or elevated privileges; the default scan is unprivileged. Manual **Import Nmap XML** still works when Nmap is not installed.
 
-> Burp Suite Professional (REST API) and Nuclei (local CLI) are **planned** additions. Their prerequisites, env vars, routes, and artifact layout are documented in [Planned scanners](#planned-scanners-burp-suite--nuclei); no code or configuration for them exists yet.
+5. **Nuclei.** Install Nuclei and make `nuclei` / `nuclei.exe` available on `PATH`, or set `NUCLEI_PATH`. Template installation and updates are an administrator step (`nuclei -update-templates`), never performed during a scan (scans always pass `-disable-update-check`). The implementation uses a fixed safe non-DAST tag allow-list (`cve,exposure,misconfig,tech`) with `-no-interactsh` and `-disable-redirects` (no `-dast`, `-fuzz`, `-headless`, `-code`, `-file`, brute-force/default-login, or OAST templates). Manual **Import Nuclei JSONL** works offline without Nuclei installed.
+
+> Burp Suite Professional (REST API) is a **planned** addition. Its prerequisites, env vars, routes, and artifact layout are documented in [Planned scanners](#planned-scanners-burp-suite); no code or configuration for it exists yet.
 
 ### Backend setup
 
@@ -261,7 +251,12 @@ php artisan serve                  # http://127.0.0.1:8000
 | `NMAP_PATH` | auto-detect `nmap` / `nmap.exe` | Nmap executable |
 | `NMAP_TIMEOUT` | `300` | Nmap process timeout in seconds |
 | `NMAP_MAX_LOG_LINES` | `300` | Maximum Nmap log lines kept in the status file |
-| `SCAN_DISPATCH` | `background` | `background` starts `php artisan zap:scan {id}` or `nmap:scan {id}`; `sync` runs inline (tests) |
+| `NUCLEI_PATH` | auto-detect `nuclei` / `nuclei.exe` | Nuclei executable |
+| `NUCLEI_TIMEOUT` | `600` | Nuclei process timeout in seconds |
+| `NUCLEI_MAX_LOG_LINES` | `300` | Maximum Nuclei log lines kept in the status file |
+| `NUCLEI_TEMPLATES` | _empty_ | Optional administrator-pinned template directory (uses default installed templates when empty) |
+| `NUCLEI_ALLOW_PRIVATE` | `false` | Allow Nuclei scans of localhost / private / reserved targets (development only; separate from `ZAP_ALLOW_PRIVATE`) |
+| `SCAN_DISPATCH` | `background` | `background` starts `php artisan zap:scan {id}`, `nmap:scan {id}`, or `nuclei:scan {id}`; `sync` runs inline (tests) |
 | `SCAN_DISK` | `scans` | Laravel disk holding scan files |
 | `FRONTEND_URL` | `http://localhost:5173` | Extra CORS origin |
 | `VITE_API_BASE_URL` (frontend) | _empty_ | API origin; empty uses the Vite `/api` and `/sanctum` proxy |
@@ -274,6 +269,7 @@ php artisan serve                  # http://127.0.0.1:8000
 4. Pick an existing target (URL is prefilled) or enter a URL, choose **Baseline** (spider + passive; recommended) or **Full** (active scanning; only when `ZAP_ALLOW_ACTIVE=true`, and only with explicit authorization), confirm authorization, and run.
 5. Progress, live ZAP logs, and alert/risk counts are shown. When ZAP returns its **traditional JSON** report, it is fed straight into the existing `importZap` workflow: findings are created as **Pending**, evidence/solution/reference are preserved, re-imports de-duplicate on `pluginid + endpoint`, and the raw report is kept. Human verification (Confirmed / Rejected, reject note, remediation notes) is unchanged. **AI remains advisory** and never changes status or score. A scan that completes with **no alerts** simply reports nothing to import.
 6. **Nmap:** open **Scanners → Nmap → Run scan**, confirm authorization, and run against an in-scope host. The server derives one host from the authorized HTTP(S) URL and runs `nmap -oX report.xml -- <host>` as a single argv entry (no active/intrusive options, no scripts). Progress and logs are shown; a completed scan imports its raw XML through `previewNmap` / `importNmap`, creating recon plus optional **Informational Pending** findings from open ports. An empty completed scan reports no results. Cancelling the dialog stops frontend polling only; it does not cancel the server-side scan.
+7. **Nuclei:** open **Scanners → Nuclei → Run scan**, confirm authorization, and run against an authorized HTTP(S) URL. Nuclei sends real requests (it is not passive), so explicit human confirmation and server-side scope validation (`ScanScopeValidator`, using `NUCLEI_ALLOW_PRIVATE` separately from `ZAP_ALLOW_PRIVATE`) are enforced. Only the single validated URL is scanned using the fixed safe tags (`cve,exposure,misconfig,tech`), bounded timeout/retries/rate limit, `-no-interactsh`, `-disable-redirects`, and `-disable-update-check` (no DAST, fuzzing, headless, code, file, brute-force, custom headers, proxies, or credentials). Completed scans validate the JSONL before setting `report_available: true`, store `report.jsonl` and `nuclei.log`, and feed results into `previewNuclei` / `importNuclei` as **Pending** findings only (de-duplicated by `source + template-id + matched-at`; zero-result scans record an honest completed scan without fabricating findings).
 
 ### API
 
@@ -307,8 +303,13 @@ GET  /api/v1/nmap/health         → Nmap availability/version   → scans.view
 POST /api/v1/nmap/scans          { url, assessment_id?, target_id?, target?, confirm_authorized } → scans.run
 GET  /api/v1/nmap/scans/{id}                                   → scans.view
 GET  /api/v1/nmap/scans/{id}/report   → raw Nmap XML            → reports.view
+
+GET  /api/v1/nuclei/health       → Nuclei availability/version → scans.view
+POST /api/v1/nuclei/scans        { url, profile?: "safe", assessment_id?, target_id?, target?, confirm_authorized } → scans.run
+GET  /api/v1/nuclei/scans/{id}                                 → scans.view
+GET  /api/v1/nuclei/scans/{id}/report → raw Nuclei JSONL       → reports.view
 ```
-`POST /api/v1/scans` and `POST /api/v1/nmap/scans` return `202` immediately; poll the matching `GET /{id}` until `status` is `completed` or `failed`. ZAP `profile: "full"` requires `ZAP_ALLOW_ACTIVE=true`; Nmap has no active/intrusive profile. A single ZAP scan and a single Nmap scan can each run at a time per backend; each ZAP scan uses its own ZAP home and port and leaves any ZAP instance you already had open untouched. Nmap XML is validated before `report_available` becomes true, so a timeout or partial file is never imported. The seeded matrix lets Viewers read scans/reports, Assessors run scans and manage findings, and only Admins manage members, roles, invitations, settings, and integrations. A workspace must always keep at least one active Admin.
+`POST /api/v1/scans`, `POST /api/v1/nmap/scans`, and `POST /api/v1/nuclei/scans` return `202` immediately; poll the matching `GET /{id}` until `status` is `completed` or `failed`. ZAP `profile: "full"` requires `ZAP_ALLOW_ACTIVE=true`; Nmap has no active/intrusive profile; Nuclei accepts only `profile: "safe"`. A single ZAP scan, a single Nmap scan, and a single Nuclei scan can each run at a time per backend (guarded by `.zap.lock`, `.nmap.lock`, and `.nuclei.lock`). Each ZAP scan uses its own ZAP home and port and leaves any ZAP instance you already had open untouched. Nmap XML and Nuclei JSONL are validated before `report_available` becomes true, so a timeout, non-zero exit, or partial file is never imported. The seeded matrix lets Viewers read scans/reports, Assessors run scans and manage findings, and only Admins manage members, roles, invitations, settings, and integrations. A workspace must always keep at least one active Admin.
 
 ### Backend tests + style
 
@@ -334,6 +335,6 @@ docker compose up -d --build
 
 ## Notes
 
-- Scanner design guides live at the repository root: `NMAP-DEV-SYSTEM-GUIDE.md`, `BURP-DEV-SYSTEM-GUIDE.md`, and `NUCLEI-DEV-SYSTEM-GUIDE.md`. They describe intended behavior and safety rules; only the ZAP and Nmap implementations exist today, while Burp Suite and Nuclei are documented plans.
+- Scanner design guides live at the repository root: `NMAP-DEV-SYSTEM-GUIDE.md`, `BURP-DEV-SYSTEM-GUIDE.md`, and `NUCLEI-DEV-SYSTEM-GUIDE.md`. OWASP ZAP, Nmap, and Nuclei are implemented; Burp Suite remains a documented plan.
 - `docs/` currently matches a line in `.gitignore`, so it is not tracked. Remove that line if the proposal and project notes should be committed.
 - Only scan the deployed RM Woodworks URL and assets explicitly authorized by the system owner. The GitHub repository URL is not an authorization to scan.

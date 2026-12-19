@@ -102,4 +102,25 @@ class ScanScopeValidatorTest extends TestCase
         $this->validator->validate('https://example.com/', []);
         $this->assertTrue(true); // explicit form confirmation is enforced elsewhere
     }
+
+    #[Test]
+    public function it_uses_the_nuclei_private_policy_key_separately_from_zap(): void
+    {
+        config([
+            'scanner.zap.allow_private_targets' => true,
+            'scanner.nuclei.allow_private_targets' => false,
+        ]);
+
+        try {
+            $this->validator->validate('http://127.0.0.1/', [], 'scanner.nuclei.allow_private_targets');
+            $this->fail('Expected a ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('url', $e->errors());
+            $this->assertStringContainsString('NUCLEI_ALLOW_PRIVATE', $e->errors()['url'][0]);
+        }
+
+        config(['scanner.nuclei.allow_private_targets' => true]);
+        $this->validator->validate('http://127.0.0.1/', [], 'scanner.nuclei.allow_private_targets');
+        $this->assertTrue(true);
+    }
 }
