@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Auth\InvitationController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\NmapScanController;
+use App\Http\Controllers\Api\V1\NucleiScanController;
 use App\Http\Controllers\Api\V1\ScanController;
 use App\Http\Controllers\Api\V1\WorkspaceDataController;
 use App\Http\Controllers\Api\V1\WorkspaceInvitationController;
@@ -102,6 +103,24 @@ Route::prefix('v1')->group(function (): void {
                 ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
                 ->middleware('permission:reports.view')
                 ->name('nmap.scans.report');
+        });
+
+        Route::prefix('nuclei')->group(function (): void {
+            Route::get('/health', [NucleiScanController::class, 'health'])
+                ->middleware('permission:scans.view');
+
+            Route::post('/scans', [NucleiScanController::class, 'store'])
+                ->middleware(['permission:scans.run', 'throttle:20,1']);
+
+            Route::get('/scans/{id}', [NucleiScanController::class, 'show'])
+                ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
+                ->middleware('permission:scans.view')
+                ->name('nuclei.scans.show');
+
+            Route::get('/scans/{id}/report', [NucleiScanController::class, 'report'])
+                ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
+                ->middleware('permission:reports.view')
+                ->name('nuclei.scans.report');
         });
     });
 });

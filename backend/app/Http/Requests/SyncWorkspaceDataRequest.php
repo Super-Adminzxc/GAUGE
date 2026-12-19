@@ -53,7 +53,7 @@ class SyncWorkspaceDataRequest extends FormRequest
             'scans.*.id' => ['required', 'string', 'max:64'],
             'scans.*.assessmentId' => ['required', 'string', 'max:64'],
             'scans.*.targetName' => ['nullable', 'string', 'max:255'],
-            'scans.*.tool' => ['required', 'in:OWASP ZAP,Nmap'],
+            'scans.*.tool' => ['required', 'in:OWASP ZAP,Nmap,Nuclei'],
             'scans.*.status' => ['required', 'in:pending,running,completed,failed'],
             'scans.*.sourceFile' => ['nullable', 'string', 'max:255'],
             'scans.*.importedAt' => ['required', 'string', 'max:32'],
@@ -61,6 +61,7 @@ class SyncWorkspaceDataRequest extends FormRequest
             'scans.*.findingCount' => ['required', 'integer', 'min:0'],
             'scans.*.hostCount' => ['required', 'integer', 'min:0'],
             'scans.*.openPortCount' => ['required', 'integer', 'min:0'],
+            'scans.*.issueCount' => ['nullable', 'integer', 'min:0'],
             'scans.*.rawOutput' => ['nullable', 'string'],
 
             'recon' => ['present', 'array'],

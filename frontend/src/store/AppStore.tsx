@@ -2,7 +2,17 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useSession } from '../auth/SessionContext';
 import { computeScore, scoreBand } from '../lib/scoring';
 import { todayISO, timestampNow } from '../lib/time';
-import { parseNmapReport, parseZapReport, dedupeZapAlerts, type NmapReport, type ZapReport } from '../data/parsers';
+import {
+  buildNucleiEvidence,
+  dedupeNucleiResults,
+  dedupeZapAlerts,
+  parseNmapReport,
+  parseNucleiReport,
+  parseZapReport,
+  type NmapReport,
+  type NucleiReport,
+  type ZapReport,
+} from '../data/parsers';
 import { emptyWorkspace, repository } from '../data/repository';
 import { aiModelLabel, aiStatus, getAiConfig, getPreferredProvider, runAi, setPreferredProvider, type AiProvider, type AiStatus } from '../lib/ai';
 import type {
@@ -41,6 +51,13 @@ export interface NmapImportPreview {
   ports: number;
   openPorts: number;
   dns: number;
+}
+
+export interface NucleiImportPreview {
+  total: number;
+  newCount: number;
+  duplicateCount: number;
+  bySeverity: Record<Severity, number>;
 }
 
 export interface ImportResult {
@@ -101,6 +118,8 @@ interface AppStoreValue {
   importZap: (assessmentId: string, fileName: string, text: string) => ImportResult;
   previewNmap: (text: string) => NmapImportPreview;
   importNmap: (assessmentId: string, fileName: string, text: string, createFindings: boolean) => ImportResult;
+  previewNuclei: (assessmentId: string, text: string) => NucleiImportPreview;
+  importNuclei: (assessmentId: string, fileName: string, text: string) => ImportResult;
 
   createFinding: (assessmentId: string, input: Partial<Finding>) => Finding | null;
   updateFinding: (id: string, patch: Partial<Finding>) => boolean;
@@ -616,6 +635,90 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     return { findingsCreated: createdFindings.length, skipped: 0, scanId };
   };
 
+  const previewNuclei: AppStoreValue['previewNuclei'] = (assessmentId, text) => {
+    const report: NucleiReport = parseNucleiReport(text);
+    const existing = workspaceRef.current.findings.filter((f) => f.assessmentId === assessmentId && f.source === 'Nuclei');
+    const { fresh, duplicates: existingDuplicates } = dedupeNucleiResults(existing, report.results);
+    const bySeverity: Record<Severity, number> = {
+      Critical: 0,
+      High: 0,
+      Medium: 0,
+      Low: 0,
+      Informational: 0,
+    };
+    for (const r of report.results) {
+      bySeverity[r.severity] += 1;
+    }
+    return {
+      total: report.results.length + report.duplicates,
+      newCount: fresh.length,
+      duplicateCount: report.duplicates + existingDuplicates,
+      bySeverity,
+    };
+  };
+
+  const importNuclei: AppStoreValue['importNuclei'] = (assessmentId, fileName, text) => {
+    const report = parseNucleiReport(text);
+    const cur = workspaceRef.current;
+    const existing = cur.findings.filter((f) => f.assessmentId === assessmentId && f.source === 'Nuclei');
+    const { fresh, duplicates: existingDuplicates } = dedupeNucleiResults(existing, report.results);
+    const totalDuplicates = report.duplicates + existingDuplicates;
+    const ids = nextIds('F-', cur.findings, fresh.length);
+    const today = todayISO();
+
+    const created: Finding[] = fresh.map((r, i) => ({
+      id: ids[i],
+      assessmentId,
+      severity: r.severity,
+      status: 'Pending',
+      title: r.name,
+      endpoint: r.matchedAt || r.host,
+      source: 'Nuclei',
+      date: today,
+      evidence: buildNucleiEvidence(r),
+      description: r.description,
+      reference: r.reference,
+      fix: r.remediation ?? 'Review the matched Nuclei template and remediate the underlying weakness.',
+      ai: '',
+      pluginId: r.templateId,
+    }));
+
+    const scanId = nextId('S-', cur.scans);
+    const scan: Scan = {
+      id: scanId,
+      assessmentId,
+      targetName: cur.targets.find((t) => t.assessmentId === assessmentId)?.name ?? '—',
+      tool: 'Nuclei',
+      status: 'completed',
+      sourceFile: fileName,
+      importedAt: timestampNow(),
+      alertCount: 0,
+      findingCount: created.length,
+      hostCount: 0,
+      openPortCount: 0,
+      issueCount: report.results.length,
+      rawOutput: text,
+    };
+
+    commit((prev) => {
+      let next: Workspace = { ...prev, findings: [...prev.findings, ...created], scans: [scan, ...prev.scans] };
+      if (created.length > 0) next = appendSnapshot(next, assessmentId);
+      next = withActivity(next, 'Imported Nuclei report', fileName);
+      return next;
+    });
+
+    if (report.results.length === 0) {
+      toast('Recorded completed Nuclei scan with 0 results.', 'success');
+    } else {
+      toast(
+        `Imported ${created.length} Nuclei finding${created.length === 1 ? '' : 's'} (${totalDuplicates} duplicate${totalDuplicates === 1 ? '' : 's'} skipped).`,
+        'success',
+      );
+    }
+
+    return { findingsCreated: created.length, skipped: totalDuplicates, scanId };
+  };
+
   /* ------------------------------- findings ------------------------------ */
 
   const createFinding: AppStoreValue['createFinding'] = (assessmentId, input) => {
@@ -989,6 +1092,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     importZap,
     previewNmap,
     importNmap,
+    previewNuclei,
+    importNuclei,
     createFinding,
     updateFinding,
     deleteFinding,

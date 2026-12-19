@@ -289,7 +289,11 @@ function ScansTab({ assessment }: { assessment: Assessment }) {
       header: 'Counts',
       render: (s) => (
         <span className="mono">
-          {s.tool === 'OWASP ZAP' ? `${s.alertCount} alerts · ${s.findingCount} findings` : `${s.hostCount} hosts · ${s.openPortCount} open ports`}
+          {s.tool === 'OWASP ZAP'
+            ? `${s.alertCount} alerts · ${s.findingCount} findings`
+            : s.tool === 'Nuclei'
+              ? `${s.issueCount ?? s.findingCount} results · ${s.findingCount} findings`
+              : `${s.hostCount} hosts · ${s.openPortCount} open ports`}
         </span>
       ),
       lines: 2,
@@ -298,7 +302,7 @@ function ScansTab({ assessment }: { assessment: Assessment }) {
 
   return (
     <div>
-      <DataTable columns={cols} rows={rows} rowKey={(s) => s.id} empty={<EmptyState title="No scans" message="Import a ZAP or Nmap report from the Scanners page." action={<Link className="btn btn-outlined" to="/app/scanners">Open Scanners</Link>} />} />
+      <DataTable columns={cols} rows={rows} rowKey={(s) => s.id} empty={<EmptyState title="No scans" message="Import a ZAP, Nmap, or Nuclei report from the Scanners page." action={<Link className="btn btn-outlined" to="/app/scanners">Open Scanners</Link>} />} />
     </div>
   );
 }

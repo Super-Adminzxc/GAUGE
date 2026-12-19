@@ -8,27 +8,55 @@ import { EvidenceViewer } from '../components/EvidenceViewer';
 import { DetailDialog } from '../components/DetailDialog';
 import { LiveScanDialog } from '../components/LiveScanDialog';
 import { LiveNmapDialog } from '../components/LiveNmapDialog';
+import { LiveNucleiDialog } from '../components/LiveNucleiDialog';
 import { Badge } from '../components/badges';
-import { useAppStore, type ZapImportPreview, type NmapImportPreview } from '../../store/AppStore';
+import { useAppStore, type ZapImportPreview, type NmapImportPreview, type NucleiImportPreview } from '../../store/AppStore';
 import { inDateWindow, todayISO } from '../../lib/time';
-import type { Scan, ScanTool } from '../../types';
+import { SEVERITIES, type Scan, type ScanTool } from '../../types';
 
-type Tool = 'ZAP' | 'Nmap';
+type Tool = 'ZAP' | 'Nmap' | 'Nuclei';
+
+function formatScanCounts(s: Scan): string {
+  if (s.tool === 'OWASP ZAP') {
+    return `${s.alertCount} alerts · ${s.findingCount} findings`;
+  }
+  if (s.tool === 'Nuclei') {
+    return `${s.issueCount ?? s.findingCount} results · ${s.findingCount} findings`;
+  }
+  return `${s.hostCount} hosts · ${s.openPortCount} open ports`;
+}
 
 export function Scanners() {
-  const { loading, error, scans, assessments, targets, selectedAssessment, canMutate, previewZap, importZap, previewNmap, importNmap, ai } = useAppStore();
+  const {
+    loading,
+    error,
+    scans,
+    assessments,
+    targets,
+    selectedAssessment,
+    canMutate,
+    previewZap,
+    importZap,
+    previewNmap,
+    importNmap,
+    previewNuclei,
+    importNuclei,
+    ai,
+  } = useAppStore();
   const [importTool, setImportTool] = useState<Tool | null>(null);
   const [liveScanOpen, setLiveScanOpen] = useState(false);
   const [liveNmapOpen, setLiveNmapOpen] = useState(false);
+  const [liveNucleiOpen, setLiveNucleiOpen] = useState(false);
   const [zapScanning, setZapScanning] = useState(false);
   const [nmapScanning, setNmapScanning] = useState(false);
+  const [nucleiScanning, setNucleiScanning] = useState(false);
   const [toolFilter, setToolFilter] = useState<ScanTool | ''>('');
   const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
 
   if (loading) {
     return (
       <div className="page">
-        <PageHeader title="Scanners" description="Import OWASP ZAP and Nmap results." />
+        <PageHeader title="Scanners" description="Import OWASP ZAP, Nmap, and Nuclei results." />
         <LoadingState label="Loading scanners…" />
       </div>
     );
@@ -36,7 +64,7 @@ export function Scanners() {
   if (error) {
     return (
       <div className="page">
-        <PageHeader title="Scanners" description="Import OWASP ZAP and Nmap results." />
+        <PageHeader title="Scanners" description="Import OWASP ZAP, Nmap, and Nuclei results." />
         <ErrorState message={error} />
       </div>
     );
@@ -44,6 +72,7 @@ export function Scanners() {
 
   const zapScans = scans.filter((s) => s.tool === 'OWASP ZAP');
   const nmapScans = scans.filter((s) => s.tool === 'Nmap');
+  const nucleiScans = scans.filter((s) => s.tool === 'Nuclei');
   const lastImport = (list: Scan[]) => (list.length ? [...list].sort((a, b) => b.importedAt.localeCompare(a.importedAt))[0].importedAt : '—');
 
   const rows = toolFilter ? scans.filter((s) => s.tool === toolFilter) : scans;
@@ -64,14 +93,14 @@ export function Scanners() {
     {
       key: 'counts',
       header: 'Counts',
-      render: (s) => <span className="mono">{s.tool === 'OWASP ZAP' ? `${s.alertCount} alerts · ${s.findingCount} findings` : `${s.hostCount} hosts · ${s.openPortCount} open ports`}</span>,
+      render: (s) => <span className="mono">{formatScanCounts(s)}</span>,
       lines: 2,
     },
   ];
 
   return (
     <div className="page">
-      <PageHeader title="Scanners" description="Bring in real scanner output — OWASP ZAP and Nmap are highlighted." />
+      <PageHeader title="Scanners" description="Bring in real scanner output — OWASP ZAP, Nmap, and Nuclei are supported." />
 
       <div className="tool-grid">
         <section className="panel tool-card" aria-labelledby="zap-card">
@@ -151,6 +180,46 @@ export function Scanners() {
             <ScanLine size={16} aria-hidden="true" /> Run scan
           </button>
         </section>
+
+        <section className="panel tool-card" aria-labelledby="nuclei-card">
+          <div className="panel-head-row">
+            <h2 id="nuclei-card" className="panel-title mono">
+              Nuclei
+            </h2>
+            <div className="badge-stack">
+              <Badge className={importTool === 'Nuclei' ? 'status-pending' : 'status-confirmed'}>
+                {importTool === 'Nuclei' ? 'Importing' : 'Import ready'}
+              </Badge>
+              <Badge className={nucleiScanning ? 'status-pending' : 'status-confirmed'}>
+                {nucleiScanning ? 'Scanning' : 'Scan ready'}
+              </Badge>
+            </div>
+          </div>
+          <p className="muted">Template-based vulnerability checks using safe template tags.</p>
+          <dl className="side-list">
+            <div><dt>Imports</dt><dd className="mono">{nucleiScans.length}</dd></div>
+            <div><dt>Last import</dt><dd className="mono">{lastImport(nucleiScans)}</dd></div>
+            <div><dt>Results</dt><dd className="mono">{nucleiScans.reduce((n, s) => n + (s.issueCount ?? 0), 0)}</dd></div>
+          </dl>
+          <p className="muted mono hint">nuclei -u &lt;authorized URL&gt; -jsonl -o report.jsonl</p>
+          <div className="verdict-actions">
+            <button type="button" className="btn btn-primary" onClick={() => setImportTool('Nuclei')}>
+              <FileText size={16} aria-hidden="true" /> Import Nuclei JSONL
+            </button>
+          </div>
+          <p className="muted">
+            Run a live, non-DAST Nuclei scan on an authorized target, then import results.
+          </p>
+          <button
+            type="button"
+            className="btn btn-outlined"
+            disabled={!canMutate || !selectedAssessment}
+            title={!selectedAssessment ? 'Select an assessment in the sidebar first.' : 'Run a live Nuclei scan.'}
+            onClick={() => setLiveNucleiOpen(true)}
+          >
+            <ScanLine size={16} aria-hidden="true" /> Run scan
+          </button>
+        </section>
       </div>
 
       <p className="muted mono safety">{authorized ? `Scope authorized for ${selectedAssessment?.name}.` : 'Select an assessment with an authorized target in scope before scanning.'}</p>
@@ -168,10 +237,11 @@ export function Scanners() {
               <option value="">Tool: all</option>
               <option value="OWASP ZAP">OWASP ZAP</option>
               <option value="Nmap">Nmap</option>
+              <option value="Nuclei">Nuclei</option>
             </select>
           </label>
         </div>
-        <DataTable columns={cols} rows={rows} rowKey={(s) => s.id} onRowClick={(s) => setSelectedScanId(s.id)} empty={<EmptyState title="No scans" message="Import a ZAP or Nmap report to populate scan history." />} />
+        <DataTable columns={cols} rows={rows} rowKey={(s) => s.id} onRowClick={(s) => setSelectedScanId(s.id)} empty={<EmptyState title="No scans" message="Import a ZAP, Nmap, or Nuclei report to populate scan history." />} />
       </section>
 
       {selectedScan ? (
@@ -180,7 +250,7 @@ export function Scanners() {
           eyebrow={<Badge>{selectedScan.tool}</Badge>}
           description={`${assessments.find((a) => a.id === selectedScan.assessmentId)?.name ?? '—'} · ${selectedScan.targetName}`}
           footer={
-            selectedScan.tool === 'OWASP ZAP' ? (
+            selectedScan.tool === 'OWASP ZAP' || selectedScan.tool === 'Nuclei' ? (
               <Link className="btn btn-outlined" to="/app/findings"><ShieldX size={16} aria-hidden="true" /> View findings</Link>
             ) : (
               <Link className="btn btn-outlined" to={`/app/assessments/${selectedScan.assessmentId}`}>View recon</Link>
@@ -193,7 +263,7 @@ export function Scanners() {
             <div><dt>Target</dt><dd>{selectedScan.targetName}</dd></div>
             <div><dt>Source file</dt><dd className="mono">{selectedScan.sourceFile}</dd></div>
             <div><dt>Imported at</dt><dd className="mono">{selectedScan.importedAt}</dd></div>
-            <div><dt>Counts</dt><dd className="mono">{selectedScan.tool === 'OWASP ZAP' ? `${selectedScan.alertCount} alerts · ${selectedScan.findingCount} findings` : `${selectedScan.hostCount} hosts · ${selectedScan.openPortCount} open ports`}</dd></div>
+            <div><dt>Counts</dt><dd className="mono">{formatScanCounts(selectedScan)}</dd></div>
           </dl>
           <EvidenceViewer label="Raw output (preserved)" evidence={selectedScan.rawOutput} />
         </DetailDialog>
@@ -207,6 +277,8 @@ export function Scanners() {
           importZap={importZap}
           previewNmap={previewNmap}
           importNmap={importNmap}
+          previewNuclei={previewNuclei}
+          importNuclei={importNuclei}
           hasAssessment={Boolean(selectedAssessment)}
           canMutate={canMutate}
         />
@@ -241,6 +313,21 @@ export function Scanners() {
           }}
         />
       ) : null}
+
+      {liveNucleiOpen && selectedAssessment ? (
+        <LiveNucleiDialog
+          assessment={selectedAssessment}
+          targets={targets}
+          canMutate={canMutate}
+          previewNuclei={previewNuclei}
+          importNuclei={importNuclei}
+          onRunningChange={setNucleiScanning}
+          onClose={() => {
+            setLiveNucleiOpen(false);
+            setNucleiScanning(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -254,27 +341,50 @@ interface ImportModalProps {
   importZap: (assessmentId: string, fileName: string, text: string) => { findingsCreated: number; skipped: number; scanId: string };
   previewNmap: (text: string) => NmapImportPreview;
   importNmap: (assessmentId: string, fileName: string, text: string, createFindings: boolean) => { findingsCreated: number; skipped: number; scanId: string };
+  previewNuclei: (assessmentId: string, text: string) => NucleiImportPreview;
+  importNuclei: (assessmentId: string, fileName: string, text: string) => { findingsCreated: number; skipped: number; scanId: string };
   hasAssessment: boolean;
   canMutate: boolean;
 }
 
-function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, importNmap, hasAssessment, canMutate }: ImportModalProps) {
+function ImportModal({
+  tool,
+  onClose,
+  previewZap,
+  importZap,
+  previewNmap,
+  importNmap,
+  previewNuclei,
+  importNuclei,
+  hasAssessment,
+  canMutate,
+}: ImportModalProps) {
   const { selectedAssessment } = useAppStore();
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [zapPreview, setZapPreview] = useState<ZapImportPreview | null>(null);
   const [nmapPreview, setNmapPreview] = useState<NmapImportPreview | null>(null);
+  const [nucleiPreview, setNucleiPreview] = useState<NucleiImportPreview | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [createFindings, setCreateFindings] = useState(false);
   const [isSample, setIsSample] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const accept = tool === 'ZAP' ? '.json,application/json' : '.xml,text/xml';
+  const accept =
+    tool === 'ZAP'
+      ? '.json,application/json'
+      : tool === 'Nuclei'
+        ? '.json,.jsonl,application/json,application/x-ndjson'
+        : '.xml,text/xml';
+
+  const modalTitle =
+    tool === 'ZAP' ? 'Import OWASP ZAP report' : tool === 'Nuclei' ? 'Import Nuclei JSONL' : 'Import Nmap XML';
 
   async function handleFile(f: File | undefined | null) {
     if (!f) return;
     setParseError(null);
     setZapPreview(null);
     setNmapPreview(null);
+    setNucleiPreview(null);
     setFile(null);
     setIsSample(false);
     try {
@@ -287,7 +397,11 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
         const preview = previewZap(selectedAssessment?.id ?? '', text);
         setZapPreview(preview);
         setFile({ name: f.name, text });
-      } else {
+      } else if (tool === 'Nuclei') {
+        const preview = previewNuclei(selectedAssessment?.id ?? '', text);
+        setNucleiPreview(preview);
+        setFile({ name: f.name, text });
+      } else if (tool === 'Nmap') {
         const preview = previewNmap(text);
         setNmapPreview(preview);
         setFile({ name: f.name, text });
@@ -302,6 +416,7 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
     setParseError(null);
     setZapPreview(null);
     setNmapPreview(null);
+    setNucleiPreview(null);
     setFile(null);
     setIsSample(false);
     try {
@@ -322,7 +437,9 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
     try {
       if (tool === 'ZAP') {
         importZap(selectedAssessment.id, file.name, file.text);
-      } else {
+      } else if (tool === 'Nuclei') {
+        importNuclei(selectedAssessment.id, file.name, file.text);
+      } else if (tool === 'Nmap') {
         importNmap(selectedAssessment.id, file.name, file.text, createFindings);
       }
       onClose();
@@ -340,12 +457,16 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
     <div className="dialog-scrim" onClick={onClose}>
       <div className="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="import-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="import-title" className="dialog-title">
-          Import {tool === 'ZAP' ? 'OWASP ZAP report' : 'Nmap XML'}
+          {modalTitle}
         </h2>
         {!hasAssessment ? (
           <p className="field-error" role="alert">
             Select an assessment in the sidebar first — imports are scoped to an assessment.
           </p>
+        ) : null}
+
+        {tool === 'Nuclei' ? (
+          <p className="muted mono hint">nuclei -u &lt;authorized URL&gt; -jsonl -o report.jsonl</p>
         ) : null}
 
         <div className="dropzone" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onClick={() => inputRef.current?.click()}>
@@ -385,6 +506,23 @@ function ImportModal({ tool, onClose, previewZap, importZap, previewNmap, import
               <input type="checkbox" checked={createFindings} onChange={(e) => setCreateFindings(e.target.checked)} />
               Create informational findings from open ports and exposed versions
             </label>
+          </div>
+        ) : null}
+
+        {tool === 'Nuclei' && nucleiPreview ? (
+          <div className="import-preview">
+            <p>
+              <strong>
+                {nucleiPreview.total} result{nucleiPreview.total === 1 ? '' : 's'} found, {nucleiPreview.duplicateCount} duplicate
+                {nucleiPreview.duplicateCount === 1 ? '' : 's'}.
+              </strong>
+            </p>
+            <p className="muted">
+              {nucleiPreview.newCount} new Pending finding{nucleiPreview.newCount === 1 ? '' : 's'} will be created.
+            </p>
+            <p className="muted mono hint">
+              {SEVERITIES.map((sev) => `${sev}: ${nucleiPreview.bySeverity[sev]}`).join(' · ')}
+            </p>
           </div>
         ) : null}
 

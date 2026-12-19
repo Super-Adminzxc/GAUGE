@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseZapReport, dedupeZapAlerts, parseNmapReport } from './parsers';
+import {
+  buildNucleiEvidence,
+  dedupeNucleiResults,
+  dedupeZapAlerts,
+  parseNmapReport,
+  parseNucleiReport,
+  parseZapReport,
+} from './parsers';
 import type { Finding } from '../types';
 
 const ZAP_JSON = JSON.stringify({
@@ -125,5 +132,120 @@ describe('parseNmapReport', () => {
 
   it('throws a friendly error for non-Nmap XML', () => {
     expect(() => parseNmapReport('<notnmap></notnmap>')).toThrow(/Nmap XML/);
+  });
+});
+
+describe('parseNucleiReport', () => {
+  const LINE_1 = JSON.stringify({
+    'template-id': 'git-config',
+    info: {
+      name: 'Git Config Exposure',
+      severity: 'medium',
+      description: 'Exposed <b>.git/config</b> file.',
+      reference: ['https://owasp.org/', 'https://example.org/ref'],
+      remediation: 'Deny access to .git.',
+    },
+    host: 'https://example.com',
+    'matched-at': 'https://example.com/.git/config',
+    'matcher-name': 'body',
+    'extracted-results': ['[core]', 123, null, 'bare = false'],
+    'curl-command': 'curl -X GET https://example.com/.git/config',
+    timestamp: '2026-12-19T10:00:00Z',
+  });
+
+  const LINE_2 = JSON.stringify({
+    'template-id': 'cve-2024-9999',
+    info: { name: 'Critical Issue', severity: 'CRITICAL', reference: 'https://nvd.nist.gov/' },
+    host: 'https://example.com',
+    'matched-at': 'https://example.com/api',
+  });
+
+  it('parses JSONL with blank lines, severity mapping, and plain-text preservation', () => {
+    const lineHigh = JSON.stringify({ 'template-id': 'h1', info: { name: 'High', severity: 'high' }, host: 'https://example.com' });
+    const lineLow = JSON.stringify({ 'template-id': 'l1', info: { name: 'Low', severity: 'low' }, 'matched-at': 'https://example.com/l' });
+    const lineInfo = JSON.stringify({ 'template-id': 'i1', info: { name: 'Info', severity: 'info' }, 'matched-at': 'https://example.com/i' });
+    const lineUnknown = JSON.stringify({ 'template-id': 'u1', info: { name: 'Unknown', severity: 'unknown' }, 'matched-at': 'https://example.com/u' });
+
+    const text = `\n${LINE_1}\r\n\r\n${LINE_2}\n${lineHigh}\n${lineLow}\n${lineInfo}\n${lineUnknown}\n`;
+    const report = parseNucleiReport(text);
+
+    expect(report.duplicates).toBe(0);
+    expect(report.results).toHaveLength(6);
+    expect(report.results.map((r) => r.severity)).toEqual(['Medium', 'Critical', 'High', 'Low', 'Informational', 'Informational']);
+    expect(report.results[0]).toMatchObject({
+      templateId: 'git-config',
+      name: 'Git Config Exposure',
+      host: 'https://example.com',
+      matchedAt: 'https://example.com/.git/config',
+      matcherName: 'body',
+      extractedResults: ['[core]', 'bare = false'],
+      description: 'Exposed <b>.git/config</b> file.',
+      reference: 'https://owasp.org/\nhttps://example.org/ref',
+      remediation: 'Deny access to .git.',
+      curlCommand: 'curl -X GET https://example.com/.git/config',
+      timestamp: '2026-12-19T10:00:00Z',
+    });
+    // Falls back to host when matched-at is absent.
+    expect(report.results[2]!.matchedAt).toBe('https://example.com');
+  });
+
+  it('parses JSON array format and deduplicates within the report', () => {
+    const jsonArray = JSON.stringify([JSON.parse(LINE_1), JSON.parse(LINE_1), JSON.parse(LINE_2)]);
+    const report = parseNucleiReport(jsonArray);
+    expect(report.results).toHaveLength(2);
+    expect(report.duplicates).toBe(1);
+    expect(report.results[0]!.templateId).toBe('git-config');
+  });
+
+  it('returns an empty report for empty or whitespace text', () => {
+    expect(parseNucleiReport('')).toEqual({ results: [], duplicates: 0 });
+    expect(parseNucleiReport('   \n\t  ')).toEqual({ results: [], duplicates: 0 });
+  });
+
+  it('throws a line-numbered error on malformed JSONL, non-objects, and missing required fields', () => {
+    expect(() => parseNucleiReport(`${LINE_1}\n{not valid json}`)).toThrow('That file is not valid Nuclei JSONL (line 2).');
+    expect(() => parseNucleiReport('"a string"')).toThrow(/line 1/i);
+    expect(() => parseNucleiReport(JSON.stringify({ info: { name: 'X', severity: 'low' }, 'matched-at': 'https://example.com' }))).toThrow(/template-id/i);
+    expect(() => parseNucleiReport(JSON.stringify({ 'template-id': 't1', info: { severity: 'low' }, 'matched-at': 'https://example.com' }))).toThrow(/info\.name/i);
+    expect(() => parseNucleiReport(JSON.stringify({ 'template-id': 't1', info: { name: 'X' }, 'matched-at': 'https://example.com' }))).toThrow(/info\.severity/i);
+    expect(() => parseNucleiReport(JSON.stringify({ 'template-id': 't1', info: { name: 'X', severity: 'low' } }))).toThrow(/matched-at/i);
+  });
+
+  it('caps built evidence at 4 KiB', () => {
+    const big = parseNucleiReport(
+      JSON.stringify({
+        'template-id': 'big-template',
+        info: { name: 'Big', severity: 'low' },
+        'matched-at': 'https://example.com/big',
+        'extracted-results': ['x'.repeat(8000)],
+      }),
+    );
+    const evidence = buildNucleiEvidence(big.results[0]!);
+    expect(new TextEncoder().encode(evidence).length).toBeLessThanOrEqual(4096);
+    expect(evidence).toContain('Template: big-template');
+    expect(evidence).toContain('Matched at: https://example.com/big');
+  });
+
+  it('deduplicates against existing Nuclei findings by source + templateId + matchedAt', () => {
+    const report = parseNucleiReport(`${LINE_1}\n${LINE_2}`);
+    const existing: Finding[] = [
+      {
+        id: 'F-001',
+        assessmentId: 'A-001',
+        severity: 'Medium',
+        status: 'Pending',
+        title: 'Git Config Exposure',
+        endpoint: 'https://example.com/.git/config',
+        source: 'Nuclei',
+        date: '2026-12-19',
+        evidence: 'Template: git-config\nMatched at: https://example.com/.git/config',
+        ai: '',
+        fix: '',
+      },
+    ];
+    const { fresh, duplicates } = dedupeNucleiResults(existing, report.results);
+    expect(duplicates).toBe(1);
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]!.templateId).toBe('cve-2024-9999');
   });
 });
