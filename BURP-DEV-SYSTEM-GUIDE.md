@@ -91,10 +91,20 @@ Burp Suite Community Edition does not expose the REST API and cannot run automat
 
 - Do not bundle, redistribute, license, or silently launch Burp Suite.
 - Live scanning requires an already-running **Burp Suite Professional** instance with its REST API enabled and an API key configured server-side.
-- If Burp Professional is not configured, the health check reports unavailable and the dialog explains that manual Burp XML import still works.
+- If Burp Professional is not configured, the health check reports unavailable, but the dialog must still let the user attempt the scan first (see the run-first availability rule below) and explain that manual Burp XML import still works if the scan fails.
 - Tests must mock the Burp HTTP API. Tests must never require Burp, Java, a license, or network access.
 
 Manual **Import Burp XML** always works without Burp installed.
+
+### Run-first availability rule (do not preemptively throw "not installed or cannot run")
+
+Live scanners must run the scan before reporting that Burp is not available. Advance detection/health checks can transiently fail or produce false negatives (Burp is still starting, the REST API or key is temporarily unreachable, a probe times out, or a prior request hits a server timeout). Showing an unavailable error before the user runs the scan can therefore falsely block or mislead the user even though an actual scan attempt succeeds.
+
+- `GET /api/v1/burp/health` remains available for diagnostics/status, but the frontend must not use it to preemptively show the unavailable warning, disable the scan flow, or prevent the user from clicking **Run scan**.
+- Let the user fill in the target, confirm authorization, and start the scan.
+- Show `"Burp Suite Professional REST API is not configured. Manual Burp XML import is still available."` only after the scan actually fails because the Burp REST API is unconfigured, unreachable, rejects the key, or Burp cannot run the scan.
+- If the scan succeeds, never show the unavailable message even if an earlier health probe said unavailable.
+- Manual Burp XML import always remains available.
 
 ---
 
@@ -115,7 +125,7 @@ Manual **Import Burp XML** always works without Burp installed.
 | `backend/config/scanner.php` | Add `scanner.burp`; reuse shared `dispatch` and `scans.disk` only. |
 | `backend/.env.example` | Document only `BURP_*` variables that are actually implemented. |
 | `ScanScopeValidator` | Reuse, with a separate policy key for `BURP_ALLOW_PRIVATE`. Never bypass it. |
-| `LiveScanDialog` / `LiveNmapDialog` | `LiveBurpDialog`, cloning polling, accessibility, authorization, and health patterns. |
+| `LiveScanDialog` / `LiveNmapDialog` | `LiveBurpDialog`, cloning polling, accessibility, and authorization, but using the run-first availability pattern (do not warn from health before the scan runs). |
 | `scannerApi.ts` | Add `startBurpScan`, `getBurpScan`, `fetchBurpReport`, `burpHealth`, and Burp types. |
 | `parseZapReport` / `parseNmapReport` | Add `parseBurpReport`; leave existing parsers unchanged. |
 | `previewZap` / `importZap` | Add `previewBurp` / `importBurp`, following ZAP's pending-finding behavior. |
@@ -332,7 +342,7 @@ export interface BurpHealthResponse {
 }
 ```
 
-`installed` means "usable", not "Burp is installed on the server". Never return the API key.
+`installed` means "usable", not "Burp is installed on the server". Never return the API key. This endpoint is diagnostic only: a false/unavailable result must not cause the frontend to preemptively warn or block before the user attempts a scan (see run-first availability rule in section 1).
 
 ---
 
@@ -389,9 +399,10 @@ Resolve `BurpScanner`, run it, and return a non-zero exit code when the scanner 
 1. Read `request.json`; return `false` if missing.
 2. Acquire `.burp.lock` non-blockingly; fail the status if another scan is running.
 3. Update `status: running`, `progress: 5`, and a starting message.
-4. Validate the server-side Burp configuration:
+4. Validate the server-side Burp configuration when the scan actually runs:
    - `scanner.burp.api_url` must be a valid HTTP(S) URL.
    - `scanner.burp.api_key` must be non-empty.
+   - Do not reject the scan request or fail the dialog based solely on a prior health probe; health detection can produce false negatives. Only fail here, during the real scan, if the configuration or REST API is actually unusable.
    - If unavailable, fail with: "Burp Suite Professional REST API is not configured. Manual Burp XML import is still available."
 5. Start the scan with the Burp REST API:
 
@@ -518,7 +529,7 @@ Requirements:
 
 ## 8. `LiveBurpDialog`: clone ZAP/Nmap, replace output semantics
 
-Create `frontend/src/app/components/LiveBurpDialog.tsx` by cloning `LiveNmapDialog`/`LiveScanDialog`. Match their focus handling, Escape behavior, status polling, health messaging, and buttons.
+Create `frontend/src/app/components/LiveBurpDialog.tsx` by cloning `LiveNmapDialog`/`LiveScanDialog`. Match their focus handling, Escape behavior, status polling, and buttons, but use the run-first availability pattern: do not show the unavailable warning based on an advance health check; let the user attempt the scan first and show the unavailable guidance only if the scan attempt actually fails because Burp cannot run.
 
 ### Required fields
 
@@ -529,7 +540,7 @@ Create `frontend/src/app/components/LiveBurpDialog.tsx` by cloning `LiveNmapDial
   - `Light audit (active, requires server opt-in)` — value `audit`.
 - Authorization checkbox: "I am authorized to test this target and have permission to run this scan."
 - If `audit`: an additional checkbox confirming active scanning.
-- Health line. When unavailable, show: "Burp Suite Professional REST API is not configured. Manual Burp XML import is still available."
+- No pre-scan unavailable warning. Do not render "Burp Suite Professional REST API is not configured..." (or a "not installed/cannot run" message) from an advance health check or other pre-flight detection, because detection can fail transiently and cause a false error before the scan is attempted. Only when the scan response/status actually fails because Burp is unconfigured, unreachable, or cannot run, show: "Burp Suite Professional REST API is not configured. Manual Burp XML import is still available."
 - Start scan button, disabled when running, unauthorized, or no URL.
 - Status/progress/log area.
 - On completion: issue counts, report availability, preview, and import button.
@@ -804,7 +815,7 @@ Add feature tests mirroring the Nmap tests.
 - fetches raw XML and stores it byte-for-byte;
 - handles a JSON/base64 report response;
 - fails on non-2xx, timeout, unknown terminal status, missing task ID, malformed XML, missing `<issues>`, oversized report, and missing report;
-- fails when unconfigured or when the health probe fails;
+- fails when unconfigured or when the REST API is unreachable during the scan; a failed/negative health probe alone must not replace the actual scan attempt;
 - releases the lock and cleans partial artifacts on failure;
 - counts severities and allows an empty `<issues>` report;
 - rejects DOCTYPE/external entities.
@@ -829,7 +840,7 @@ Add feature tests mirroring the Nmap tests.
 - `previewBurp`: counts new vs duplicate.
 - `importBurp`: Pending only, dedupe, raw XML preserved, activity/snapshot when findings are created, `issueCount` set.
 - `scannerApi`: URL, method, headers, payload, unwrap, error messages; report fetch uses XML Accept.
-- `LiveBurpDialog`: requires authorization, shows health failure, sends `confirm_active` only for audit, polls to completion, imports the report, handles failure.
+- `LiveBurpDialog`: requires authorization, does not show an unavailable warning before a scan is attempted (even if health is false or fails), shows unavailable guidance only after an actual scan failure, sends `confirm_active` only for audit, polls to completion, imports the report, handles failure.
 - `Scanners.tsx`: Burp card appears in the second row after OWASP/Nmap, Run scan opens the dialog, import opens the Burp modal, filter/counts render, and empty state mentions Burp.
 
 Run:
@@ -858,7 +869,7 @@ Use only a target you are explicitly authorized to test.
 
 1. Start the backend and frontend.
 2. Confirm the Scanners page shows row 1: OWASP ZAP, Nmap; row 2: Burp Suite (and Nuclei if implemented).
-3. Without Burp running/configured, open the Burp dialog and confirm it reports unavailable and still allows XML import.
+3. Without Burp running/configured, open the Burp dialog and confirm it does not show the unavailable warning before a scan is attempted, still allows the user to click Run scan, and only after the scan actually fails shows the unavailable guidance; XML import still works.
 4. Import a known-good Burp XML report:
    - preview counts are correct;
    - findings are Pending;
@@ -881,7 +892,7 @@ Use only a target you are explicitly authorized to test.
 - [ ] Add `Burp Suite` to `ScanTool`; add optional `Scan.issueCount`.
 - [ ] Add backend request/controller/resource/store/dispatcher/command/scanner.
 - [ ] Add `/api/v1/burp/*` routes without touching existing routes.
-- [ ] Implement fail-closed health, allow-listed `crawl`/`audit`, and active gating.
+- [ ] Implement the diagnostic health endpoint, the run-first availability rule (never preemptively warn/block from health; throw unavailable only after the scan actually fails), allow-listed `crawl`/`audit`, and active gating.
 - [ ] Extend `ScanScopeValidator` with a policy key; preserve ZAP/Nmap behavior.
 - [ ] Add backend tests with mocked Burp HTTP; never require Burp.
 - [ ] Add frontend API, dialog, parser, preview/import, and card.
@@ -898,7 +909,7 @@ Use only a target you are explicitly authorized to test.
 
 - The Scanners page shows OWASP ZAP and Nmap in row 1 and Burp Suite in row 2 (before Nuclei if both are present).
 - Burp XML import works offline and creates Pending findings from real Burp XML.
-- Live Burp scanning works when Burp Suite Professional REST API is configured; otherwise it fails clearly and import remains available.
+- Live Burp scanning works when Burp Suite Professional REST API is configured; otherwise the scan attempt fails clearly and import remains available. The dialog never preemptively claims Burp is unavailable before a scan is attempted.
 - Only the single authorized URL is scanned; arbitrary configurations, extra URLs, private targets, and active audits are blocked by default.
 - Reports are preserved only when complete and valid; failures never expose partial reports.
 - API keys and secrets never leave the server.
