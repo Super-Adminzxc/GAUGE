@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\NmapScanController;
 use App\Http\Controllers\Api\V1\NucleiScanController;
 use App\Http\Controllers\Api\V1\ScanController;
+use App\Http\Controllers\Api\V1\SslyzeScanController;
 use App\Http\Controllers\Api\V1\WorkspaceDataController;
 use App\Http\Controllers\Api\V1\WorkspaceInvitationController;
 use App\Http\Controllers\Api\V1\WorkspaceMemberController;
@@ -121,6 +122,24 @@ Route::prefix('v1')->group(function (): void {
                 ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
                 ->middleware('permission:reports.view')
                 ->name('nuclei.scans.report');
+        });
+
+        Route::prefix('sslyze')->group(function (): void {
+            Route::get('/health', [SslyzeScanController::class, 'health'])
+                ->middleware('permission:scans.view');
+
+            Route::post('/scans', [SslyzeScanController::class, 'store'])
+                ->middleware(['permission:scans.run', 'throttle:20,1']);
+
+            Route::get('/scans/{id}', [SslyzeScanController::class, 'show'])
+                ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
+                ->middleware('permission:scans.view')
+                ->name('sslyze.scans.show');
+
+            Route::get('/scans/{id}/report', [SslyzeScanController::class, 'report'])
+                ->where('id', '[0-9A-HJKMNP-TV-Z]{26}')
+                ->middleware('permission:reports.view')
+                ->name('sslyze.scans.report');
         });
     });
 });

@@ -45,7 +45,7 @@ export interface Finding {
   title: string;
   /** e.g. "POST /login" */
   endpoint: string;
-  /** "OWASP ZAP" | "Nmap" | "Nuclei" | "Assessor test" | … */
+  /** "OWASP ZAP" | "Nmap" | "Nuclei" | "SSLyze" | "Assessor test" | … */
   source: string;
   /** Created date (YYYY-MM-DD). */
   date: string;
@@ -73,7 +73,7 @@ export interface Finding {
   /** Note recorded by an assessor; required when Rejecting, stored for any verdict. */
   verdictNote?: string;
   remediation?: Remediation;
-  /** Scanner rule identifier: ZAP pluginid or Nuclei template-id. */
+  /** Scanner rule identifier: ZAP pluginid, Nuclei template-id, or SSLyze rule ID. */
   pluginId?: string;
   cweid?: string;
   method?: string;
@@ -111,7 +111,7 @@ export interface Target {
 }
 
 export type ScanStatus = 'pending' | 'running' | 'completed' | 'failed';
-export type ScanTool = 'OWASP ZAP' | 'Nmap' | 'Nuclei';
+export type ScanTool = 'OWASP ZAP' | 'Nmap' | 'Nuclei' | 'SSLyze';
 
 export interface Scan {
   id: string;
@@ -128,7 +128,7 @@ export interface Scan {
   findingCount: number;
   hostCount: number;
   openPortCount: number;
-  /** Number of unique results/issues imported from issue-based tools (e.g. Nuclei). */
+  /** Number of unique results/issues imported from issue-based tools (e.g. Nuclei, SSLyze). */
   issueCount?: number;
   /** Preserved raw scanner output, untouched. */
   rawOutput: string;
@@ -205,7 +205,7 @@ export interface Workspace {
 }
 
 /** Known finding sources (used by the source filter). */
-export const SOURCES = ['OWASP ZAP', 'Nmap', 'Nuclei', 'Assessor test'] as const;
+export const SOURCES = ['OWASP ZAP', 'Nmap', 'Nuclei', 'SSLyze', 'Assessor test'] as const;
 
 export const SEVERITIES: Severity[] = ['Critical', 'High', 'Medium', 'Low', 'Informational'];
 export const STATUSES: Status[] = ['Pending', 'Confirmed', 'Rejected'];

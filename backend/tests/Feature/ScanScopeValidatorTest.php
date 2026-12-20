@@ -123,4 +123,26 @@ class ScanScopeValidatorTest extends TestCase
         $this->validator->validate('http://127.0.0.1/', [], 'scanner.nuclei.allow_private_targets');
         $this->assertTrue(true);
     }
+
+    #[Test]
+    public function it_uses_the_sslyze_private_policy_key_separately_from_zap_and_nuclei(): void
+    {
+        config([
+            'scanner.zap.allow_private_targets' => true,
+            'scanner.nuclei.allow_private_targets' => true,
+            'scanner.sslyze.allow_private_targets' => false,
+        ]);
+
+        try {
+            $this->validator->validate('http://127.0.0.1/', [], 'scanner.sslyze.allow_private_targets');
+            $this->fail('Expected a ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('url', $e->errors());
+            $this->assertStringContainsString('SSLYZE_ALLOW_PRIVATE', $e->errors()['url'][0]);
+        }
+
+        config(['scanner.sslyze.allow_private_targets' => true]);
+        $this->validator->validate('http://127.0.0.1/', [], 'scanner.sslyze.allow_private_targets');
+        $this->assertTrue(true);
+    }
 }

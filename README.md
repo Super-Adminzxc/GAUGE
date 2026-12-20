@@ -4,10 +4,10 @@ GAUGE is an AI-assisted security assessment platform for the RM Woodworks ERP in
 
 The repository is a monorepo with two applications:
 
-- `backend/` — Laravel REST API (PHP) + server-side OWASP ZAP, Nmap, and Nuclei scanning.
+- `backend/` — Laravel REST API (PHP) + server-side OWASP ZAP, Nmap, Nuclei, and SSLyze scanning.
 - `frontend/` — React single-page application (Vite + TypeScript).
 
-> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend exposes API endpoints and runs server-side OWASP ZAP, Nmap, and Nuclei scans. **Burp Suite** is designed and documented (see [Planned scanners](#planned-scanners-burp-suite)) but is **not implemented in code yet**.
+> **Status:** the frontend ships a complete in-app prototype under `/app/*` that starts empty and holds **real data** once you import scanner output or record findings manually. There is no simulated scanning and no demo findings. The AI assessor is an **optional, configurable integration** (disabled until you set the env vars in `frontend/.env`); when unconfigured the UI says so and never fakes a response. The landing page (`/`) and sign-in (`/login`) are static previews. The Laravel backend exposes API endpoints and runs server-side OWASP ZAP, Nmap, Nuclei, and SSLyze scans. **Burp Suite** is designed and documented (see [Planned scanners](#planned-scanners-burp-suite)) but is **not implemented in code yet**.
 
 ---
 
@@ -22,6 +22,7 @@ The repository is a monorepo with two applications:
 | Tool 2 | OWASP ZAP | Web application scanning / ZAP JSON import |
 | Tool 3 (planned) | Burp Suite Professional | REST API scanning / Burp XML import |
 | Tool 4 | Nuclei | Safe template scanning / Nuclei JSONL import |
+| Tool 5 | SSLyze | TLS configuration and certificate scanning / SSLyze JSON import |
 | AI | Gemini API (server-side) | Interpretation, remediation, risk prioritization |
 | Deployment | Docker / Render | Hosting and demo environment |
 
@@ -60,10 +61,10 @@ src/
 ├── store/AppStore.tsx         # Single central store (all app state)
 ├── data/
 │   ├── repository.ts          # Persistence layer (localStorage; swappable for /api/v1)
-│   └── parsers.ts             # ZAP JSON + Nmap XML + Nuclei JSONL parsers (native JSON.parse/DOMParser)
+│   └── parsers.ts             # ZAP JSON + Nmap XML + Nuclei JSONL + SSLyze JSON parsers (native JSON.parse/DOMParser)
 ├── lib/
 │   ├── ai.ts                  # Optional AI assessor (interpretation + remediation)
-│   ├── scannerApi.ts          # Typed client for /api/v1 ZAP + Nmap + Nuclei scan endpoints
+│   ├── scannerApi.ts          # Typed client for /api/v1 ZAP + Nmap + Nuclei + SSLyze scan endpoints
 │   ├── scoring.ts             # Score = 100 − weights of Confirmed (not Fixed) findings
 │   └── time.ts                # Local date/time helpers
 ├── app/
@@ -71,7 +72,7 @@ src/
 │   ├── Sidebar.tsx            # Flat nav + assessment selector
 │   ├── TopBar.tsx             # Search, notifications, demo role switcher
 │   ├── routeMeta.ts           # Route title/breadcrumb metadata
-│   ├── components/            # PageHeader, DataTable, FilterBar, badges, dialogs, LiveScanDialog, LiveNmapDialog, LiveNucleiDialog, …
+│   ├── components/            # PageHeader, DataTable, FilterBar, badges, dialogs, LiveScanDialog, LiveNmapDialog, LiveNucleiDialog, LiveSslyzeDialog, …
 │   └── pages/                 # Overview, Assessments, Scanners, Findings, Verification, Reports, Settings
 ├── components/                # Logo, PostureGauge + landing-page components
 ├── pages/                     # Landing + Login (static previews)
@@ -84,7 +85,7 @@ The in-app menu is a single flat list: **Overview, Assessments, Scanners, Findin
 
 - **Overview** — first-run checklist, posture gauge (the only dial), counters, severity/status/source breakdown, real score history (with table views), recent findings and activity.
 - **Assessments** — create/edit/delete assessments; the detail page holds tabs for **Summary, Scope, Recon, Scans, Checklists, Findings, Reports**.
-- **Scanners** — the home for **OWASP ZAP**, **Nmap**, and **Nuclei**: import (drag-and-drop or file picker, with a preview + confirm step), live scanning, scan history, and preserved raw output. OWASP ZAP and Nmap occupy row 1 of the two-column tool grid, with Nuclei in row 2 (after Burp Suite once implemented).
+- **Scanners** — the home for **OWASP ZAP**, **Nmap**, **Nuclei**, and **SSLyze**: import (drag-and-drop or file picker, with a preview + confirm step), live scanning, scan history, and preserved raw output. OWASP ZAP and Nmap occupy row 1 of the two-column tool grid; Nuclei and SSLyze occupy row 2.
 - **Findings** — filters/search/sort (persisted in the URL), two-column detail, human verdict, AI slot (always "not verified"), remediation for confirmed findings, manual "Add finding".
 - **Verification** — one-at-a-time pending queue with skip/undo.
 - **Reports** — 11-section picker, confirmed/pending/rejected separation, print to PDF, download JSON.
@@ -116,6 +117,7 @@ All old `/app/*` routes redirect to their new home; unknown `/app/*` routes show
 - **Rejecting requires a note.** Marking Fixed requires a retest note and an Assessor/Admin role.
 - **Raw scanner output is preserved untouched**, and parsed data is stored separately from it.
 - **Scans are only allowed** against targets with an authorization reference inside a valid date window.
+- **SSLyze live scans** run only the fixed SSLyze 7 TLS scan flags (`--certinfo`, `--sslv2`, `--sslv3`, `--tlsv1`, `--tlsv1_1`, `--tlsv1_2`, `--tlsv1_3`, `--compression`, `--early_data`, `--openssl_ccs`, `--heartbleed`, `--robot`, `--reneg`, `--resum`, `--fallback`, `--supported_groups`) against one authorized `host:port` target. Only the scheme, host, and port are used; paths, queries, fragments, credentials, extra targets, and arbitrary SSLyze flags are never passed to the scanner. Private/loopback/reserved targets are blocked unless `SSLYZE_ALLOW_PRIVATE=true` (development only). Each scan has a bounded timeout and a single-scan `.sslyze.lock`, and reports are preserved only when the scan completed and the JSON validated. The browser never runs SSLyze; manual SSLyze JSON import works without it installed.
 - **No real keys, no password storage, no tool credentials** in the frontend. The AI key is optional and local-demo only; use the backend proxy mode for anything real.
 
 ---
@@ -141,6 +143,7 @@ It is backed by `localStorage` today; swapping it for real HTTP calls should not
 - **Nmap** — XML (`-oX`): hosts, hostnames, ports, services. Fills the Recon tabs (Hosts, Ports & Services, DNS). Optional "create informational findings from open ports and exposed versions" (off by default).
 - **Burp Suite** *(planned)* — XML export (`<issues><issue>…`). Severities `High`/`Medium`/`Low`/`Information` map to GAUGE severities; request/response evidence is truncated and base64-decoded only when flagged. De-duplicates on `source + type + host + path`, and always creates **Pending** findings.
 - **Nuclei** — JSONL or JSON array (`nuclei -u <authorized URL> -jsonl -o report.jsonl`). Maps severities (`critical`, `high`, `medium`, `low`, `info`, `unknown`) to GAUGE severities, de-duplicates on `source + template-id + matched-at` within an assessment, creates **Pending** findings only, preserves the raw JSONL byte-for-byte on the scan, and leaves recon untouched.
+- **SSLyze** — JSON (`sslyze --json_out report.json --certinfo --sslv2 --sslv3 --tlsv1 --tlsv1_1 --tlsv1_2 --tlsv1_3 --compression --early_data --openssl_ccs --heartbleed --robot --reneg --resum --fallback --supported_groups <authorized host>:<port>`). Reads completed `server_scan_results` entries and maps TLS configuration and certificate issues — certificate validation failures and hostname mismatches, SSL 2.0/3.0, TLS 1.0/1.1, weak cipher suites, TLS compression, Heartbleed, ROBOT, and OpenSSL CCS injection — to stable rule IDs. Targets are reduced to `host:port` (default port 443 for HTTPS, 80 for HTTP; bracketed IPv6), de-duplication uses `source + rule ID + endpoint`, findings are **Pending** with a default TLS remediation, evidence is plain text capped at 4 KiB, raw JSON is preserved byte-for-byte, and recon is untouched. A valid completed scan with zero findings is recorded honestly as a zero-result scan. Manual import works offline without SSLyze installed.
 
 ### Planned scanners (Burp Suite)
 
@@ -150,7 +153,7 @@ Burp Suite follows the same architecture, safety model, persistence, and API sty
 |---|---|---|---|
 | Burp Suite Professional | [`BURP-DEV-SYSTEM-GUIDE.md`](BURP-DEV-SYSTEM-GUIDE.md) | Manual Burp XML (always available) | Burp Professional REST API (`BURP_API_URL` + server-side `BURP_API_KEY`) |
 
-When implemented, Burp Suite sits in row 2 of the Scanners tool grid before Nuclei, keeping the desktop order **OWASP ZAP, Nmap, Burp Suite, Nuclei**.
+When implemented, Burp Suite sits before Nuclei in the Scanners tool grid, keeping the order **OWASP ZAP, Nmap, Burp Suite, Nuclei, SSLyze**.
 
 #### Burp Suite (planned)
 
@@ -201,9 +204,9 @@ npm run build    # tsc + vite build
 npm test         # vitest
 ```
 
-## Running the backend (OWASP ZAP + Nmap + Nuclei live scanning)
+## Running the backend (OWASP ZAP + Nmap + Nuclei + SSLyze live scanning)
 
-The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No database is required for scanning: jobs are **file-backed** under `backend/storage/app/scans/{id}` (`request.json`, `status.json`, and tool-specific files: ZAP's `report.json` / `zap.log`, Nmap's `report.xml` / `nmap.log`, or Nuclei's `report.jsonl` / `nuclei.log`). Scanning runs **server-side**; the browser never runs ZAP, Nmap, or Nuclei.
+The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No database is required for scanning: jobs are **file-backed** under `backend/storage/app/scans/{id}` (`request.json`, `status.json`, and tool-specific artifacts: ZAP's `report.json` / `zap.log`, Nmap's `report.xml` / `nmap.log`, Nuclei's `report.jsonl` / `nuclei.log`, or SSLyze's `report.json` / `sslyze.log`). SSLyze temporary work directories live under `backend/storage/app/sslyze-runs/{id}` and are removed after every run; concurrent SSLyze scans are refused via `.sslyze.lock` on the scans disk. Scanning runs **server-side**; the browser never runs ZAP, Nmap, Nuclei, or SSLyze.
 
 ### Prerequisites
 
@@ -223,6 +226,8 @@ The Laravel backend (`backend/`, PHP 8.4, Laravel 13) exposes `/api/v1/*`. No da
 4. **Nmap.** Live Nmap scanning uses host/port discovery only. Install Nmap and make `nmap` / `nmap.exe` available on `PATH`, or set `NMAP_PATH` to the executable. On Windows, some scan types need Npcap or elevated privileges; the default scan is unprivileged. Manual **Import Nmap XML** still works when Nmap is not installed.
 
 5. **Nuclei.** Install Nuclei and make `nuclei` / `nuclei.exe` available on `PATH`, or set `NUCLEI_PATH`. Template installation and updates are an administrator step (`nuclei -update-templates`), never performed during a scan (scans always pass `-disable-update-check`). The implementation uses a fixed safe non-DAST tag allow-list (`cve,exposure,misconfig,tech`) with `-no-interactsh` and `-disable-redirects` (no `-dast`, `-fuzz`, `-headless`, `-code`, `-file`, brute-force/default-login, or OAST templates). Manual **Import Nuclei JSONL** works offline without Nuclei installed.
+
+6. **SSLyze.** SSLyze is a CLI Python tool (no GUI or license required). Install it and make `sslyze` / `sslyze.exe` available on `PATH`, or set `SSLYZE_PATH`. SSLyze scans TLS configuration and certificates only; it is not a replacement for ZAP web application scanning or Nuclei template checks. Live scans use the fixed SSLyze 7 TLS scan flags against one authorized `host:port` target (default port 443 for HTTPS, 80 for HTTP). SSLyze 7 removed the legacy `--regular` shortcut, so the backend passes the explicit flags instead. Manual **Import SSLyze JSON** works offline without SSLyze installed.
 
 > Burp Suite Professional (REST API) is a **planned** addition. Its prerequisites, env vars, routes, and artifact layout are documented in [Planned scanners](#planned-scanners-burp-suite); no code or configuration for it exists yet.
 
@@ -256,7 +261,11 @@ php artisan serve                  # http://127.0.0.1:8000
 | `NUCLEI_MAX_LOG_LINES` | `300` | Maximum Nuclei log lines kept in the status file |
 | `NUCLEI_TEMPLATES` | _empty_ | Optional administrator-pinned template directory (uses default installed templates when empty) |
 | `NUCLEI_ALLOW_PRIVATE` | `false` | Allow Nuclei scans of localhost / private / reserved targets (development only; separate from `ZAP_ALLOW_PRIVATE`) |
-| `SCAN_DISPATCH` | `background` | `background` starts `php artisan zap:scan {id}`, `nmap:scan {id}`, or `nuclei:scan {id}`; `sync` runs inline (tests) |
+| `SSLYZE_PATH` | auto-detect `sslyze` / `sslyze.exe` | SSLyze executable |
+| `SSLYZE_TIMEOUT` | `300` | SSLyze process timeout in seconds |
+| `SSLYZE_MAX_LOG_LINES` | `300` | Maximum SSLyze log lines kept in the status file |
+| `SSLYZE_ALLOW_PRIVATE` | `false` | Allow SSLyze scans of localhost / private / reserved targets (development only; separate from `ZAP_ALLOW_PRIVATE` and `NUCLEI_ALLOW_PRIVATE`) |
+| `SCAN_DISPATCH` | `background` | `background` starts `php artisan zap:scan {id}`, `nmap:scan {id}`, `nuclei:scan {id}`, or `sslyze:scan {id}`; `sync` runs inline (tests) |
 | `SCAN_DISK` | `scans` | Laravel disk holding scan files |
 | `FRONTEND_URL` | `http://localhost:5173` | Extra CORS origin |
 | `VITE_API_BASE_URL` (frontend) | _empty_ | API origin; empty uses the Vite `/api` and `/sanctum` proxy |
@@ -264,12 +273,13 @@ php artisan serve                  # http://127.0.0.1:8000
 ### Live scan workflow (Scanner page)
 
 1. `cd frontend; npm run dev` (Vite proxies `/api` and `/sanctum` to `http://127.0.0.1:8000`, overridable with `VITE_API_PROXY_TARGET`). Sign in with the seeded admin account (`GAUGE_ADMIN_EMAIL` / `GAUGE_ADMIN_PASSWORD`, default `admin@gauge.com` / `password`).
-2. Create an assessment (`/app/assessments`) and add an authorized **target**: `domain`, `url`, `authorized_ips`, `exclusions`, `authorization_reference`, and `valid_from` / `valid_until`. Scope rules apply; out-of-scope, excluded, expired, or unauthorized targets are rejected server-side. Private / loopback / reserved addresses are blocked unless `ZAP_ALLOW_PRIVATE=true`.
+2. Create an assessment (`/app/assessments`) and add an authorized **target**: `domain`, `url`, `authorized_ips`, `exclusions`, `authorization_reference`, and `valid_from` / `valid_until`. Scope rules apply; out-of-scope, excluded, expired, or unauthorized targets are rejected server-side. Private / loopback / reserved addresses are blocked unless the respective scanner's opt-in is enabled (`ZAP_ALLOW_PRIVATE=true`, `NUCLEI_ALLOW_PRIVATE=true`, or `SSLYZE_ALLOW_PRIVATE=true`, development only).
 3. Select the assessment in the sidebar, open **Scanners → OWASP ZAP → Run scan**.
 4. Pick an existing target (URL is prefilled) or enter a URL, choose **Baseline** (spider + passive; recommended) or **Full** (active scanning; only when `ZAP_ALLOW_ACTIVE=true`, and only with explicit authorization), confirm authorization, and run.
 5. Progress, live ZAP logs, and alert/risk counts are shown. When ZAP returns its **traditional JSON** report, it is fed straight into the existing `importZap` workflow: findings are created as **Pending**, evidence/solution/reference are preserved, re-imports de-duplicate on `pluginid + endpoint`, and the raw report is kept. Human verification (Confirmed / Rejected, reject note, remediation notes) is unchanged. **AI remains advisory** and never changes status or score. A scan that completes with **no alerts** simply reports nothing to import.
 6. **Nmap:** open **Scanners → Nmap → Run scan**, confirm authorization, and run against an in-scope host. The server derives one host from the authorized HTTP(S) URL and runs `nmap -oX report.xml -- <host>` as a single argv entry (no active/intrusive options, no scripts). Progress and logs are shown; a completed scan imports its raw XML through `previewNmap` / `importNmap`, creating recon plus optional **Informational Pending** findings from open ports. An empty completed scan reports no results. Cancelling the dialog stops frontend polling only; it does not cancel the server-side scan.
 7. **Nuclei:** open **Scanners → Nuclei → Run scan**, confirm authorization, and run against an authorized HTTP(S) URL. Nuclei sends real requests (it is not passive), so explicit human confirmation and server-side scope validation (`ScanScopeValidator`, using `NUCLEI_ALLOW_PRIVATE` separately from `ZAP_ALLOW_PRIVATE`) are enforced. Only the single validated URL is scanned using the fixed safe tags (`cve,exposure,misconfig,tech`), bounded timeout/retries/rate limit, `-no-interactsh`, `-disable-redirects`, and `-disable-update-check` (no DAST, fuzzing, headless, code, file, brute-force, custom headers, proxies, or credentials). Completed scans validate the JSONL before setting `report_available: true`, store `report.jsonl` and `nuclei.log`, and feed results into `previewNuclei` / `importNuclei` as **Pending** findings only (de-duplicated by `source + template-id + matched-at`; zero-result scans record an honest completed scan without fabricating findings).
+8. **SSLyze:** open **Scanners → SSLyze → Run scan**, confirm authorization, and run against an authorized HTTP(S) URL. SSLyze scans TLS configuration and certificates only (fixed `tls` profile: certificate chain, protocol versions, cipher suites, and known TLS issues) — it does not replace ZAP or Nuclei. The server validates scope with `ScanScopeValidator` using `SSLYZE_ALLOW_PRIVATE`, reduces the URL to `host:port` (443/80 defaults; bracketed IPv6; paths, queries, fragments, and credentials are never sent), and runs the fixed argv `sslyze --json_out <temp report.json> --certinfo --sslv2 --sslv3 --tlsv1 --tlsv1_1 --tlsv1_2 --tlsv1_3 --compression --early_data --openssl_ccs --heartbleed --robot --reneg --resum --fallback --supported_groups <host:port>` with a bounded timeout and no arbitrary flags, proxies, or extra targets. One SSLyze scan runs at a time (`.sslyze.lock`); a second attempt fails with "Another SSLyze scan is already running." Completed scans validate the JSON report before setting `report_available: true`, preserve the bytes unchanged in `report.json` alongside `sslyze.log`, and feed `previewSslyze` / `importSslyze` as **Pending** findings only (de-duplicated by `source + rule ID + endpoint`; zero-finding scans record an honest completed scan without fabricating findings). Failures, timeouts, non-zero exits, malformed reports, missing executables, and failed connectivity leave a terminal failed status with `report_available: false`. The live dialog follows the **run-first availability rule**: it never calls the health endpoint to pre-warn or disable **Run scan**, and shows `SSLyze is not installed or cannot run. Manual SSLyze JSON import is still available.` only after an actual scan attempt fails. Manual **Import SSLyze JSON** is always available offline, and the dialog never auto-confirms findings.
 
 ### API
 
@@ -308,8 +318,13 @@ GET  /api/v1/nuclei/health       → Nuclei availability/version → scans.view
 POST /api/v1/nuclei/scans        { url, profile?: "safe", assessment_id?, target_id?, target?, confirm_authorized } → scans.run
 GET  /api/v1/nuclei/scans/{id}                                 → scans.view
 GET  /api/v1/nuclei/scans/{id}/report → raw Nuclei JSONL       → reports.view
+
+GET  /api/v1/sslyze/health       → SSLyze availability/version → scans.view
+POST /api/v1/sslyze/scans        { url, profile?: "tls", assessment_id?, target_id?, target?, confirm_authorized } → scans.run
+GET  /api/v1/sslyze/scans/{id}                                 → scans.view
+GET  /api/v1/sslyze/scans/{id}/report → raw SSLyze JSON        → reports.view
 ```
-`POST /api/v1/scans`, `POST /api/v1/nmap/scans`, and `POST /api/v1/nuclei/scans` return `202` immediately; poll the matching `GET /{id}` until `status` is `completed` or `failed`. ZAP `profile: "full"` requires `ZAP_ALLOW_ACTIVE=true`; Nmap has no active/intrusive profile; Nuclei accepts only `profile: "safe"`. A single ZAP scan, a single Nmap scan, and a single Nuclei scan can each run at a time per backend (guarded by `.zap.lock`, `.nmap.lock`, and `.nuclei.lock`). Each ZAP scan uses its own ZAP home and port and leaves any ZAP instance you already had open untouched. Nmap XML and Nuclei JSONL are validated before `report_available` becomes true, so a timeout, non-zero exit, or partial file is never imported. The seeded matrix lets Viewers read scans/reports, Assessors run scans and manage findings, and only Admins manage members, roles, invitations, settings, and integrations. A workspace must always keep at least one active Admin.
+`POST /api/v1/scans`, `POST /api/v1/nmap/scans`, `POST /api/v1/nuclei/scans`, and `POST /api/v1/sslyze/scans` return `202` immediately; poll the matching `GET /{id}` until `status` is `completed` or `failed`. ZAP `profile: "full"` requires `ZAP_ALLOW_ACTIVE=true`; Nmap has no active/intrusive profile; Nuclei accepts only `profile: "safe"`; SSLyze accepts only `profile: "tls"` (the default) and always requires `confirm_authorized`. A single ZAP scan, a single Nmap scan, a single Nuclei scan, and a single SSLyze scan can each run at a time per backend (guarded by `.zap.lock`, `.nmap.lock`, `.nuclei.lock`, and `.sslyze.lock`). Each ZAP scan uses its own ZAP home and port and leaves any ZAP instance you already had open untouched. Nmap XML, Nuclei JSONL, and SSLyze JSON are validated before `report_available` becomes true, so a timeout, non-zero exit, failed connectivity check, or partial/malformed file is never imported. SSLyze health is diagnostic only: the live dialog respects the run-first availability rule and does not pre-check it or disable scanning. All scan artifacts live under `backend/storage/app/scans/{id}`, with no database persistence; SSLyze stores `request.json`, `status.json`, `report.json`, and `sslyze.log`, and its temporary `backend/storage/app/sslyze-runs/{id}` directory is removed after every run. The seeded matrix lets Viewers read scans/reports, Assessors run scans and manage findings, and only Admins manage members, roles, invitations, settings, and integrations. A workspace must always keep at least one active Admin.
 
 ### Backend tests + style
 
@@ -335,6 +350,6 @@ docker compose up -d --build
 
 ## Notes
 
-- Scanner design guides live at the repository root: `NMAP-DEV-SYSTEM-GUIDE.md`, `BURP-DEV-SYSTEM-GUIDE.md`, and `NUCLEI-DEV-SYSTEM-GUIDE.md`. OWASP ZAP, Nmap, and Nuclei are implemented; Burp Suite remains a documented plan.
+- Scanner design guides live at the repository root: `NMAP-DEV-SYSTEM-GUIDE.md`, `BURP-DEV-SYSTEM-GUIDE.md`, `NUCLEI-DEV-SYSTEM-GUIDE.md`, and `SSLYZE-DEV-SYSTEM-GUIDE.md`. OWASP ZAP, Nmap, Nuclei, and SSLyze are implemented; Burp Suite remains a documented plan.
 - `docs/` currently matches a line in `.gitignore`, so it is not tracked. Remove that line if the proposal and project notes should be committed.
 - Only scan the deployed RM Woodworks URL and assets explicitly authorized by the system owner. The GitHub repository URL is not an authorization to scan.

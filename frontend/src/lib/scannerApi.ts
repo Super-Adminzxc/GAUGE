@@ -1,4 +1,4 @@
-/* Client for the GAUGE server-side scanner (OWASP ZAP, Nmap, Nuclei) API. */
+/* Client for the GAUGE server-side scanner (OWASP ZAP, Nmap, Nuclei, SSLyze) API. */
 
 import { csrfHeaders, ensureCsrfCookie } from './api';
 
@@ -163,6 +163,54 @@ export interface NucleiScannerHealth {
 export interface NucleiHealthResponse {
   ok: boolean;
   nuclei?: NucleiScannerHealth;
+}
+
+/* ------------------------------ SSLyze ------------------------------- */
+
+export type SslyzeScanProfile = 'tls';
+
+export interface StartSslyzeScanPayload {
+  url: string;
+  profile?: SslyzeScanProfile;
+  assessment_id?: string;
+  target_id?: string;
+  target?: LiveScanTarget;
+  confirm_authorized: boolean;
+}
+
+export interface SslyzeScanStatus {
+  id: string;
+  status: ScanJobStatus;
+  progress: number;
+  message: string;
+  url: string;
+  profile: SslyzeScanProfile | string;
+  assessment_id?: string | null;
+  target_id?: string | null;
+  target_name?: string | null;
+  report_available: boolean;
+  error?: string | null;
+  log?: string[];
+  created_at?: string;
+  updated_at?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  report_url?: string | null;
+}
+
+export interface SslyzeScannerHealth {
+  installed: boolean;
+  path?: string | null;
+  version?: string | null;
+  dispatch?: string;
+  timeout?: number;
+  profile?: 'tls';
+  private_targets_allowed?: boolean;
+}
+
+export interface SslyzeHealthResponse {
+  ok: boolean;
+  sslyze?: SslyzeScannerHealth;
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
@@ -363,6 +411,53 @@ export async function fetchNucleiReport(id: string): Promise<string> {
 
 export async function nucleiHealth(): Promise<NucleiHealthResponse> {
   return (await requestJson(apiUrl('/api/v1/nuclei/health'))) as NucleiHealthResponse;
+}
+
+/* ------------------------------ SSLyze ------------------------------- */
+
+function unwrapSslyze(data: unknown): SslyzeScanStatus {
+  const payload = (data ?? {}) as { data?: SslyzeScanStatus };
+  return payload.data ?? (data as SslyzeScanStatus);
+}
+
+export async function startSslyzeScan(payload: StartSslyzeScanPayload): Promise<SslyzeScanStatus> {
+  const data = await requestJson(apiUrl('/api/v1/sslyze/scans'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return unwrapSslyze(data);
+}
+
+export async function getSslyzeScan(id: string): Promise<SslyzeScanStatus> {
+  const data = await requestJson(apiUrl(`/api/v1/sslyze/scans/${encodeURIComponent(id)}`));
+  return unwrapSslyze(data);
+}
+
+export async function fetchSslyzeReport(id: string): Promise<string> {
+  const response = await fetch(apiUrl(`/api/v1/sslyze/scans/${encodeURIComponent(id)}/report`), {
+    credentials: 'include',
+    headers: { Accept: 'application/json', ...csrfHeaders() },
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    let data: unknown = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+    }
+    throw new Error(errorMessage(data, `Could not load the SSLyze report (${response.status}).`));
+  }
+
+  return response.text();
+}
+
+export async function sslyzeHealth(): Promise<SslyzeHealthResponse> {
+  return (await requestJson(apiUrl('/api/v1/sslyze/health'))) as SslyzeHealthResponse;
 }
 
 export function sleep(ms: number): Promise<void> {

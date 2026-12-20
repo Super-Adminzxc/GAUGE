@@ -53,7 +53,7 @@ class SyncWorkspaceDataRequest extends FormRequest
             'scans.*.id' => ['required', 'string', 'max:64'],
             'scans.*.assessmentId' => ['required', 'string', 'max:64'],
             'scans.*.targetName' => ['nullable', 'string', 'max:255'],
-            'scans.*.tool' => ['required', 'in:OWASP ZAP,Nmap,Nuclei'],
+            'scans.*.tool' => ['required', 'in:OWASP ZAP,Nmap,Nuclei,SSLyze'],
             'scans.*.status' => ['required', 'in:pending,running,completed,failed'],
             'scans.*.sourceFile' => ['nullable', 'string', 'max:255'],
             'scans.*.importedAt' => ['required', 'string', 'max:32'],

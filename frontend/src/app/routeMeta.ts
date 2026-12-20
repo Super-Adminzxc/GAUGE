@@ -7,7 +7,7 @@ export interface RouteMeta {
 const ROUTES: { to: string; label: string; description: string }[] = [
   { to: '/app/overview', label: 'Overview', description: 'Posture, counters, severity distribution and recent activity.' },
   { to: '/app/assessments', label: 'Assessments', description: 'All assessments and their status.' },
-  { to: '/app/scanners', label: 'Scanners', description: 'Import OWASP ZAP, Nmap, and Nuclei results.' },
+  { to: '/app/scanners', label: 'Scanners', description: 'Import OWASP ZAP, Nmap, Nuclei, and SSLyze results.' },
   { to: '/app/findings', label: 'Findings', description: 'All findings with filters, search, sort and detail.' },
   { to: '/app/verification', label: 'Verification', description: 'Review pending findings one at a time.' },
   { to: '/app/reports', label: 'Reports', description: 'Generate, preview and print reports.' },

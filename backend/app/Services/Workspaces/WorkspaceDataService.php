@@ -315,7 +315,7 @@ class WorkspaceDataService
             'rawOutput' => $artifact?->content ?? '',
         ];
 
-        if ($scan->tool === ScanTool::Nuclei) {
+        if ($scan->tool === ScanTool::Nuclei || $scan->tool === ScanTool::Sslyze) {
             $issueCount = is_array($scan->request_payload) && isset($scan->request_payload['issue_count'])
                 ? (int) $scan->request_payload['issue_count']
                 : (int) $scan->finding_count;
@@ -524,6 +524,7 @@ class WorkspaceDataService
             ScanTool::Nmap => 'Nmap',
             ScanTool::Burp => 'Burp',
             ScanTool::Nuclei => 'Nuclei',
+            ScanTool::Sslyze => 'SSLyze',
         };
     }
 
@@ -534,6 +535,7 @@ class WorkspaceDataService
             FindingSource::Nmap => 'Nmap',
             FindingSource::Burp => 'Burp',
             FindingSource::Nuclei => 'Nuclei',
+            FindingSource::Sslyze => 'SSLyze',
             FindingSource::Assessor => 'Assessor test',
         };
     }
@@ -986,7 +988,7 @@ class WorkspaceDataService
             $tool = $this->scanTool($data['tool']);
             $requestPayload = is_array($scan->request_payload) ? $scan->request_payload : [];
 
-            if ($tool === ScanTool::Nuclei || array_key_exists('issueCount', $data)) {
+            if ($tool === ScanTool::Nuclei || $tool === ScanTool::Sslyze || array_key_exists('issueCount', $data)) {
                 $requestPayload['issue_count'] = (int) ($data['issueCount'] ?? $data['findingCount'] ?? 0);
             }
 
@@ -1652,6 +1654,7 @@ class WorkspaceDataService
             'Nmap' => FindingSource::Nmap,
             'Burp' => FindingSource::Burp,
             'Nuclei' => FindingSource::Nuclei,
+            'SSLyze' => FindingSource::Sslyze,
             default => FindingSource::Assessor,
         };
     }
@@ -1676,6 +1679,7 @@ class WorkspaceDataService
             'Nmap' => ScanTool::Nmap,
             'Burp' => ScanTool::Burp,
             'Nuclei' => ScanTool::Nuclei,
+            'SSLyze' => ScanTool::Sslyze,
             default => ScanTool::Zap,
         };
     }
@@ -1870,7 +1874,7 @@ class WorkspaceDataService
             'findingCount' => (int) $scan['findingCount'],
             'hostCount' => (int) $scan['hostCount'],
             'openPortCount' => (int) $scan['openPortCount'],
-            'issueCount' => $scan['tool'] === 'Nuclei' ? (int) ($scan['issueCount'] ?? $scan['findingCount'] ?? 0) : null,
+            'issueCount' => in_array($scan['tool'], ['Nuclei', 'SSLyze'], true) ? (int) ($scan['issueCount'] ?? $scan['findingCount'] ?? 0) : null,
             'rawOutput' => hash('sha256', (string) ($scan['rawOutput'] ?? '')),
         ]);
     }
