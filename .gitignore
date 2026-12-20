@@ -32,6 +32,7 @@ docs
 /backend/storage/app/zap-test-*
 /backend/storage/app/nmap-runs/
 /backend/storage/app/nuclei-runs/
+/backend/storage/app/sslyze-runs/
 
 # --- Frontend (React / Vite) ---
 /frontend/node_modules/

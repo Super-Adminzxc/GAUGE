@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import { MemoryRouter } from 'react-router-dom';
 import { SessionProvider } from '../../auth/SessionContext';
 import type { AuthSession } from '../../auth/types';
@@ -88,7 +89,14 @@ async function renderScanners() {
   return utils;
 }
 
-describe('Scanners page (Nuclei integration)', () => {
+const SSLYZE_JSON = readFileSync('src/test/fixtures/sslyze-report.json', 'utf8');
+
+function attachFileText(file: File, text: string): File {
+  Object.defineProperty(file, 'text', { value: async () => text });
+  return file;
+}
+
+describe('Scanners page (Nuclei and SSLyze integration)', () => {
   beforeEach(async () => {
     cleanup();
     await repository.clear();
@@ -96,18 +104,99 @@ describe('Scanners page (Nuclei integration)', () => {
 
   afterEach(cleanup);
 
-  it('renders OWASP ZAP and Nmap first, then Nuclei in the next row of .tool-grid', async () => {
+  it('renders OWASP ZAP, Nmap, Nuclei, then SSLyze in the .tool-grid', async () => {
     const { container } = await renderScanners();
     const grid = container.querySelector('.tool-grid');
     expect(grid).toBeTruthy();
 
     const cards = Array.from(grid!.querySelectorAll(':scope > section.tool-card'));
-    expect(cards.map((c) => c.getAttribute('aria-labelledby'))).toEqual(['zap-card', 'nmap-card', 'nuclei-card']);
+    expect(cards.map((c) => c.getAttribute('aria-labelledby'))).toEqual([
+      'zap-card',
+      'nmap-card',
+      'nuclei-card',
+      'sslyze-card',
+    ]);
 
-    // Empty state mentions Nuclei, and tool filter contains Nuclei
-    expect(screen.getByText(/Import a ZAP, Nmap, or Nuclei report/i)).toBeTruthy();
+    // The SSLyze card is inserted immediately after the Nuclei card.
+    expect(cards[2]!.nextElementSibling).toBe(cards[3]);
+
+    // Empty state mentions SSLyze, and tool filter contains SSLyze.
+    expect(screen.getByText(/Import a ZAP, Nmap, Nuclei, or SSLyze report/i)).toBeTruthy();
     const select = screen.getByLabelText(/Filter by tool/i) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', 'OWASP ZAP', 'Nmap', 'Nuclei']);
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      '',
+      'OWASP ZAP',
+      'Nmap',
+      'Nuclei',
+      'SSLyze',
+    ]);
+  });
+
+  it('opens the LiveSslyzeDialog from the SSLyze card Run scan button', async () => {
+    await renderScanners();
+    fireEvent.click(screen.getByTestId('seed-assessment'));
+
+    const sslyzeCard = screen.getByRole('region', { name: 'SSLyze' });
+    fireEvent.click(within(sslyzeCard).getByRole('button', { name: /Run scan/i }));
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: /Run SSLyze scan/i })).toBeTruthy());
+  });
+
+  it('opens the SSLyze JSON import modal, rejects empty files, previews, imports, and filters scan history', async () => {
+    await renderScanners();
+    fireEvent.click(screen.getByTestId('seed-assessment'));
+
+    const sslyzeCard = screen.getByRole('region', { name: 'SSLyze' });
+    fireEvent.click(within(sslyzeCard).getByRole('button', { name: /Import SSLyze JSON/i }));
+
+    expect(screen.getByRole('heading', { name: 'Import SSLyze JSON' })).toBeTruthy();
+    expect(within(screen.getByRole('dialog')).getByText(
+      'sslyze --json_out report.json --regular <authorized host>:443',
+    )).toBeTruthy();
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(fileInput.accept).toBe('.json,application/json');
+
+    const empty = attachFileText(new File([''], 'empty.json', { type: 'application/json' }), ' \n ');
+    fireEvent.change(fileInput, { target: { files: [empty] } });
+    await waitFor(() => expect(screen.getByText('That file is empty.')).toBeTruthy());
+    expect(screen.queryByRole('checkbox')).toBeNull();
+
+    const file = attachFileText(new File([SSLYZE_JSON], 'sslyze-report.json', { type: 'application/json' }), SSLYZE_JSON);
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(screen.getByText(/9 results found, 0 duplicates/i)).toBeTruthy());
+    expect(screen.getByText(/9 new Pending findings will be created/i)).toBeTruthy();
+    expect(
+      screen.getByText('Critical: 1 · High: 6 · Medium: 2 · Low: 0 · Informational: 0'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+
+    await waitFor(() => expect(screen.getByText('9 results · 9 findings')).toBeTruthy());
+
+    // The SSLyze scan row opens detail with a View findings link, not recon.
+    fireEvent.click(screen.getByText('sslyze-report.json'));
+    await waitFor(() => expect(screen.getByRole('link', { name: /View findings/i })).toBeTruthy());
+    expect(screen.queryByRole('link', { name: /View recon/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    const filter = screen.getByLabelText(/Filter by tool/i) as HTMLSelectElement;
+    expect(Array.from(filter.options).map((o) => o.value)).toEqual([
+      '',
+      'OWASP ZAP',
+      'Nmap',
+      'Nuclei',
+      'SSLyze',
+    ]);
+
+    fireEvent.change(filter, { target: { value: 'Nuclei' } });
+    expect(screen.queryByText('sslyze-report.json')).toBeNull();
+    expect(screen.getByText(/Import a ZAP, Nmap, Nuclei, or SSLyze report/i)).toBeTruthy();
+
+    fireEvent.change(filter, { target: { value: 'SSLyze' } });
+    expect(screen.getByText('sslyze-report.json')).toBeTruthy();
   });
 
   it('opens the LiveNucleiDialog from the Nuclei card Run scan button', async () => {

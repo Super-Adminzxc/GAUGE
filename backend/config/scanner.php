@@ -87,6 +87,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | SSLyze
+    |--------------------------------------------------------------------------
+    |
+    | SSLyze live scanning runs a fixed TLS configuration profile against a
+    | single authorized host:port target. Set SSLYZE_PATH to the sslyze
+    | executable, or leave it empty to use sslyze/sslyze.exe on PATH.
+    |
+    */
+
+    'sslyze' => [
+        'path' => env('SSLYZE_PATH'),
+
+        'timeout' => (int) env('SSLYZE_TIMEOUT', 300),
+
+        'max_log_lines' => (int) env('SSLYZE_MAX_LOG_LINES', 300),
+
+        'max_report_bytes' => 10 * 1024 * 1024,
+
+        'allow_private_targets' => (bool) env('SSLYZE_ALLOW_PRIVATE', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Scan job dispatch
     |--------------------------------------------------------------------------
     |

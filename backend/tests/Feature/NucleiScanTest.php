@@ -170,8 +170,12 @@ class NucleiScanTest extends TestCase
             'target' => [],
         ]))->assertStatus(422)
             ->assertJsonValidationErrors('url');
+    }
 
-        config(['scanner.nuclei.allow_private_targets' => true]);
+    #[Test]
+    public function it_allows_private_targets_when_nuclei_allow_private_is_enabled(): void
+    {
+        config(['scanner.zap.allow_private_targets' => false, 'scanner.nuclei.allow_private_targets' => true]);
         $this->mock(NucleiScanDispatcher::class, fn ($mock) => $mock->shouldReceive('dispatch')->once());
 
         $this->postJson('/api/v1/nuclei/scans', $this->payload([

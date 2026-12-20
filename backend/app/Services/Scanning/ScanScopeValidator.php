@@ -196,6 +196,7 @@ class ScanScopeValidator
     {
         return match ($privatePolicyKey) {
             'scanner.nuclei.allow_private_targets' => 'NUCLEI_ALLOW_PRIVATE',
+            'scanner.sslyze.allow_private_targets' => 'SSLYZE_ALLOW_PRIVATE',
             default => 'ZAP_ALLOW_PRIVATE',
         };
     }

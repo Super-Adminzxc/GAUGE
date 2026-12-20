@@ -20,6 +20,17 @@ const REMEDIATION_STATUSES: RemediationStatus[] = ['Open', 'In progress', 'Ready
 
 const SORT_KEYS: SortKey[] = ['id', 'title', 'severity', 'status', 'date'];
 
+/** Label for the scanner-rule identifier shown in the finding details sidebar. */
+export function ruleLabelForSource(source: string): string {
+  return source === 'OWASP ZAP'
+    ? 'ZAP plugin'
+    : source === 'Nuclei'
+      ? 'Nuclei template'
+      : source === 'SSLyze'
+        ? 'SSLyze check'
+        : 'Scanner rule';
+}
+
 export function Findings() {
   const { loading, error, findings, assessments, setVerdict, setRemediation, markFixed, createFinding, runAiInterpretation, runAiRemediation, canMutate, canMarkFixed, ai } = useAppStore();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -84,6 +95,7 @@ export function Findings() {
   }
 
   const selected = findings.find((f) => f.id === selectedId) ?? null;
+  const ruleLabel = selected ? ruleLabelForSource(selected.source) : 'Scanner rule';
   const assessmentName = (id: string) => assessments.find((a) => a.id === id)?.name ?? '—';
 
   const columns: Column<Finding>[] = [
@@ -383,9 +395,9 @@ export function Findings() {
                   <div><dt>Endpoint</dt><dd className="mono">{selected.endpoint}</dd></div>
                   <div><dt>Date</dt><dd className="mono">{selected.date}</dd></div>
                   {selected.remediation ? <div><dt>Remediation</dt><dd>{selected.remediation.status}</dd></div> : null}
-                  {selected.pluginId ? (
+                  {selected.pluginId?.trim() ? (
                     <div>
-                      <dt>{selected.source === 'OWASP ZAP' ? 'ZAP plugin' : selected.source === 'Nuclei' ? 'Nuclei template' : 'Scanner rule'}</dt>
+                      <dt>{ruleLabel}</dt>
                       <dd className="mono">{selected.pluginId}</dd>
                     </div>
                   ) : null}

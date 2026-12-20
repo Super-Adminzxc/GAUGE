@@ -9,18 +9,19 @@ import { DetailDialog } from '../components/DetailDialog';
 import { LiveScanDialog } from '../components/LiveScanDialog';
 import { LiveNmapDialog } from '../components/LiveNmapDialog';
 import { LiveNucleiDialog } from '../components/LiveNucleiDialog';
+import { LiveSslyzeDialog } from '../components/LiveSslyzeDialog';
 import { Badge } from '../components/badges';
-import { useAppStore, type ZapImportPreview, type NmapImportPreview, type NucleiImportPreview } from '../../store/AppStore';
+import { useAppStore, type ZapImportPreview, type NmapImportPreview, type NucleiImportPreview, type SslyzeImportPreview } from '../../store/AppStore';
 import { inDateWindow, todayISO } from '../../lib/time';
 import { SEVERITIES, type Scan, type ScanTool } from '../../types';
 
-type Tool = 'ZAP' | 'Nmap' | 'Nuclei';
+type Tool = 'ZAP' | 'Nmap' | 'Nuclei' | 'SSLyze';
 
 function formatScanCounts(s: Scan): string {
   if (s.tool === 'OWASP ZAP') {
     return `${s.alertCount} alerts · ${s.findingCount} findings`;
   }
-  if (s.tool === 'Nuclei') {
+  if (s.tool === 'Nuclei' || s.tool === 'SSLyze') {
     return `${s.issueCount ?? s.findingCount} results · ${s.findingCount} findings`;
   }
   return `${s.hostCount} hosts · ${s.openPortCount} open ports`;
@@ -41,22 +42,26 @@ export function Scanners() {
     importNmap,
     previewNuclei,
     importNuclei,
+    previewSslyze,
+    importSslyze,
     ai,
   } = useAppStore();
   const [importTool, setImportTool] = useState<Tool | null>(null);
   const [liveScanOpen, setLiveScanOpen] = useState(false);
   const [liveNmapOpen, setLiveNmapOpen] = useState(false);
   const [liveNucleiOpen, setLiveNucleiOpen] = useState(false);
+  const [liveSslyzeOpen, setLiveSslyzeOpen] = useState(false);
   const [zapScanning, setZapScanning] = useState(false);
   const [nmapScanning, setNmapScanning] = useState(false);
   const [nucleiScanning, setNucleiScanning] = useState(false);
+  const [sslyzeScanning, setSslyzeScanning] = useState(false);
   const [toolFilter, setToolFilter] = useState<ScanTool | ''>('');
   const [selectedScanId, setSelectedScanId] = useState<string | null>(null);
 
   if (loading) {
     return (
       <div className="page">
-        <PageHeader title="Scanners" description="Import OWASP ZAP, Nmap, and Nuclei results." />
+        <PageHeader title="Scanners" description="Import OWASP ZAP, Nmap, Nuclei, and SSLyze results." />
         <LoadingState label="Loading scanners…" />
       </div>
     );
@@ -64,7 +69,7 @@ export function Scanners() {
   if (error) {
     return (
       <div className="page">
-        <PageHeader title="Scanners" description="Import OWASP ZAP, Nmap, and Nuclei results." />
+        <PageHeader title="Scanners" description="Import OWASP ZAP, Nmap, Nuclei, and SSLyze results." />
         <ErrorState message={error} />
       </div>
     );
@@ -73,6 +78,7 @@ export function Scanners() {
   const zapScans = scans.filter((s) => s.tool === 'OWASP ZAP');
   const nmapScans = scans.filter((s) => s.tool === 'Nmap');
   const nucleiScans = scans.filter((s) => s.tool === 'Nuclei');
+  const sslyzeScans = scans.filter((s) => s.tool === 'SSLyze');
   const lastImport = (list: Scan[]) => (list.length ? [...list].sort((a, b) => b.importedAt.localeCompare(a.importedAt))[0].importedAt : '—');
 
   const rows = toolFilter ? scans.filter((s) => s.tool === toolFilter) : scans;
@@ -100,7 +106,7 @@ export function Scanners() {
 
   return (
     <div className="page">
-      <PageHeader title="Scanners" description="Bring in real scanner output — OWASP ZAP, Nmap, and Nuclei are supported." />
+      <PageHeader title="Scanners" description="Bring in real scanner output — OWASP ZAP, Nmap, Nuclei, and SSLyze are supported." />
 
       <div className="tool-grid">
         <section className="panel tool-card" aria-labelledby="zap-card">
@@ -220,6 +226,46 @@ export function Scanners() {
             <ScanLine size={16} aria-hidden="true" /> Run scan
           </button>
         </section>
+
+        <section className="panel tool-card" aria-labelledby="sslyze-card">
+          <div className="panel-head-row">
+            <h2 id="sslyze-card" className="panel-title mono">
+              SSLyze
+            </h2>
+            <div className="badge-stack">
+              <Badge className={importTool === 'SSLyze' ? 'status-pending' : 'status-confirmed'}>
+                {importTool === 'SSLyze' ? 'Importing' : 'Import ready'}
+              </Badge>
+              <Badge className={sslyzeScanning ? 'status-pending' : 'status-confirmed'}>
+                {sslyzeScanning ? 'Scanning' : 'Scan ready'}
+              </Badge>
+            </div>
+          </div>
+          <p className="muted">TLS/SSL configuration, certificate, and protocol checks.</p>
+          <dl className="side-list">
+            <div><dt>Imports</dt><dd className="mono">{sslyzeScans.length}</dd></div>
+            <div><dt>Last import</dt><dd className="mono">{lastImport(sslyzeScans)}</dd></div>
+            <div><dt>Results</dt><dd className="mono">{sslyzeScans.reduce((n, s) => n + (s.issueCount ?? 0), 0)}</dd></div>
+          </dl>
+          <p className="muted mono hint">sslyze --json_out report.json --regular &lt;authorized host&gt;:443</p>
+          <div className="verdict-actions">
+            <button type="button" className="btn btn-primary" onClick={() => setImportTool('SSLyze')}>
+              <FileJson size={16} aria-hidden="true" /> Import SSLyze JSON
+            </button>
+          </div>
+          <p className="muted">
+            Run a live server-side SSLyze TLS scan on an authorized target, then import results.
+          </p>
+          <button
+            type="button"
+            className="btn btn-outlined"
+            disabled={!canMutate || !selectedAssessment}
+            title={!selectedAssessment ? 'Select an assessment in the sidebar first.' : 'Run a live SSLyze TLS scan.'}
+            onClick={() => setLiveSslyzeOpen(true)}
+          >
+            <ScanLine size={16} aria-hidden="true" /> Run scan
+          </button>
+        </section>
       </div>
 
       <p className="muted mono safety">{authorized ? `Scope authorized for ${selectedAssessment?.name}.` : 'Select an assessment with an authorized target in scope before scanning.'}</p>
@@ -238,10 +284,11 @@ export function Scanners() {
               <option value="OWASP ZAP">OWASP ZAP</option>
               <option value="Nmap">Nmap</option>
               <option value="Nuclei">Nuclei</option>
+              <option value="SSLyze">SSLyze</option>
             </select>
           </label>
         </div>
-        <DataTable columns={cols} rows={rows} rowKey={(s) => s.id} onRowClick={(s) => setSelectedScanId(s.id)} empty={<EmptyState title="No scans" message="Import a ZAP, Nmap, or Nuclei report to populate scan history." />} />
+        <DataTable columns={cols} rows={rows} rowKey={(s) => s.id} onRowClick={(s) => setSelectedScanId(s.id)} empty={<EmptyState title="No scans" message="Import a ZAP, Nmap, Nuclei, or SSLyze report to populate scan history." />} />
       </section>
 
       {selectedScan ? (
@@ -250,7 +297,7 @@ export function Scanners() {
           eyebrow={<Badge>{selectedScan.tool}</Badge>}
           description={`${assessments.find((a) => a.id === selectedScan.assessmentId)?.name ?? '—'} · ${selectedScan.targetName}`}
           footer={
-            selectedScan.tool === 'OWASP ZAP' || selectedScan.tool === 'Nuclei' ? (
+            selectedScan.tool === 'OWASP ZAP' || selectedScan.tool === 'Nuclei' || selectedScan.tool === 'SSLyze' ? (
               <Link className="btn btn-outlined" to="/app/findings"><ShieldX size={16} aria-hidden="true" /> View findings</Link>
             ) : (
               <Link className="btn btn-outlined" to={`/app/assessments/${selectedScan.assessmentId}`}>View recon</Link>
@@ -279,6 +326,8 @@ export function Scanners() {
           importNmap={importNmap}
           previewNuclei={previewNuclei}
           importNuclei={importNuclei}
+          previewSslyze={previewSslyze}
+          importSslyze={importSslyze}
           hasAssessment={Boolean(selectedAssessment)}
           canMutate={canMutate}
         />
@@ -328,6 +377,21 @@ export function Scanners() {
           }}
         />
       ) : null}
+
+      {liveSslyzeOpen && selectedAssessment ? (
+        <LiveSslyzeDialog
+          assessment={selectedAssessment}
+          targets={targets}
+          canMutate={canMutate}
+          previewSslyze={previewSslyze}
+          importSslyze={importSslyze}
+          onRunningChange={setSslyzeScanning}
+          onClose={() => {
+            setLiveSslyzeOpen(false);
+            setSslyzeScanning(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -343,6 +407,8 @@ interface ImportModalProps {
   importNmap: (assessmentId: string, fileName: string, text: string, createFindings: boolean) => { findingsCreated: number; skipped: number; scanId: string };
   previewNuclei: (assessmentId: string, text: string) => NucleiImportPreview;
   importNuclei: (assessmentId: string, fileName: string, text: string) => { findingsCreated: number; skipped: number; scanId: string };
+  previewSslyze: (assessmentId: string, text: string) => SslyzeImportPreview;
+  importSslyze: (assessmentId: string, fileName: string, text: string) => { findingsCreated: number; skipped: number; scanId: string };
   hasAssessment: boolean;
   canMutate: boolean;
 }
@@ -356,6 +422,8 @@ function ImportModal({
   importNmap,
   previewNuclei,
   importNuclei,
+  previewSslyze,
+  importSslyze,
   hasAssessment,
   canMutate,
 }: ImportModalProps) {
@@ -364,6 +432,7 @@ function ImportModal({
   const [zapPreview, setZapPreview] = useState<ZapImportPreview | null>(null);
   const [nmapPreview, setNmapPreview] = useState<NmapImportPreview | null>(null);
   const [nucleiPreview, setNucleiPreview] = useState<NucleiImportPreview | null>(null);
+  const [sslyzePreview, setSslyzePreview] = useState<SslyzeImportPreview | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [createFindings, setCreateFindings] = useState(false);
   const [isSample, setIsSample] = useState(false);
@@ -372,12 +441,20 @@ function ImportModal({
   const accept =
     tool === 'ZAP'
       ? '.json,application/json'
-      : tool === 'Nuclei'
-        ? '.json,.jsonl,application/json,application/x-ndjson'
-        : '.xml,text/xml';
+      : tool === 'SSLyze'
+        ? '.json,application/json'
+        : tool === 'Nuclei'
+          ? '.json,.jsonl,application/json,application/x-ndjson'
+          : '.xml,text/xml';
 
   const modalTitle =
-    tool === 'ZAP' ? 'Import OWASP ZAP report' : tool === 'Nuclei' ? 'Import Nuclei JSONL' : 'Import Nmap XML';
+    tool === 'ZAP'
+      ? 'Import OWASP ZAP report'
+      : tool === 'Nuclei'
+        ? 'Import Nuclei JSONL'
+        : tool === 'SSLyze'
+          ? 'Import SSLyze JSON'
+          : 'Import Nmap XML';
 
   async function handleFile(f: File | undefined | null) {
     if (!f) return;
@@ -385,6 +462,7 @@ function ImportModal({
     setZapPreview(null);
     setNmapPreview(null);
     setNucleiPreview(null);
+    setSslyzePreview(null);
     setFile(null);
     setIsSample(false);
     try {
@@ -396,6 +474,10 @@ function ImportModal({
       if (tool === 'ZAP') {
         const preview = previewZap(selectedAssessment?.id ?? '', text);
         setZapPreview(preview);
+        setFile({ name: f.name, text });
+      } else if (tool === 'SSLyze') {
+        const preview = previewSslyze(selectedAssessment?.id ?? '', text);
+        setSslyzePreview(preview);
         setFile({ name: f.name, text });
       } else if (tool === 'Nuclei') {
         const preview = previewNuclei(selectedAssessment?.id ?? '', text);
@@ -417,6 +499,7 @@ function ImportModal({
     setZapPreview(null);
     setNmapPreview(null);
     setNucleiPreview(null);
+    setSslyzePreview(null);
     setFile(null);
     setIsSample(false);
     try {
@@ -437,6 +520,8 @@ function ImportModal({
     try {
       if (tool === 'ZAP') {
         importZap(selectedAssessment.id, file.name, file.text);
+      } else if (tool === 'SSLyze') {
+        importSslyze(selectedAssessment.id, file.name, file.text);
       } else if (tool === 'Nuclei') {
         importNuclei(selectedAssessment.id, file.name, file.text);
       } else if (tool === 'Nmap') {
@@ -467,6 +552,10 @@ function ImportModal({
 
         {tool === 'Nuclei' ? (
           <p className="muted mono hint">nuclei -u &lt;authorized URL&gt; -jsonl -o report.jsonl</p>
+        ) : null}
+
+        {tool === 'SSLyze' ? (
+          <p className="muted mono hint">sslyze --json_out report.json --regular &lt;authorized host&gt;:443</p>
         ) : null}
 
         <div className="dropzone" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onClick={() => inputRef.current?.click()}>
@@ -522,6 +611,23 @@ function ImportModal({
             </p>
             <p className="muted mono hint">
               {SEVERITIES.map((sev) => `${sev}: ${nucleiPreview.bySeverity[sev]}`).join(' · ')}
+            </p>
+          </div>
+        ) : null}
+
+        {tool === 'SSLyze' && sslyzePreview ? (
+          <div className="import-preview">
+            <p>
+              <strong>
+                {sslyzePreview.total} result{sslyzePreview.total === 1 ? '' : 's'} found, {sslyzePreview.duplicateCount} duplicate
+                {sslyzePreview.duplicateCount === 1 ? '' : 's'}.
+              </strong>
+            </p>
+            <p className="muted">
+              {sslyzePreview.newCount} new Pending finding{sslyzePreview.newCount === 1 ? '' : 's'} will be created.
+            </p>
+            <p className="muted mono hint">
+              {SEVERITIES.map((sev) => `${sev}: ${sslyzePreview.bySeverity[sev]}`).join(' · ')}
             </p>
           </div>
         ) : null}

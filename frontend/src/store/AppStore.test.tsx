@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
@@ -12,6 +13,33 @@ vi.mock('../data/repository', async (importOriginal) => {
   const { createMemoryRepository } = await import('../test/memoryRepository');
 
   return { ...actual, repository: createMemoryRepository() };
+});
+
+const SSLYZE_JSON = readFileSync('src/test/fixtures/sslyze-report.json', 'utf8');
+const SSLYZE_CLEAN_JSON = JSON.stringify({
+  server_scan_results: [
+    {
+      server_location: { hostname: 'clean.example.com', port: 443 },
+      connectivity_status: 'COMPLETED',
+      scan_result: {
+        tls_1_2_cipher_suites: {
+          status: 'COMPLETED',
+          result: {
+            is_tls_version_supported: true,
+            accepted_cipher_suites: [
+              {
+                cipher_suite: {
+                  name: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384',
+                  is_anonymous: false,
+                },
+              },
+            ],
+          },
+        },
+        heartbleed: { status: 'COMPLETED', result: { is_vulnerable_to_heartbleed: false } },
+      },
+    },
+  ],
 });
 
 const ADMIN_PERMISSIONS = [
@@ -149,6 +177,30 @@ function Harness() {
         }}
       >
         nuclei-workflow
+      </button>
+      <button
+        data-testid="sslyze-workflow"
+        onClick={() => {
+          const a = s.createAssessment({ name: 'SSLyze audit', assessor: 'Assessor' });
+          if (!a) return;
+          const preview1 = s.previewSslyze(a.id, SSLYZE_JSON);
+          const import1 = s.importSslyze(a.id, 'sslyze-report.json', SSLYZE_JSON);
+          const preview2 = s.previewSslyze(a.id, SSLYZE_JSON);
+          const import2 = s.importSslyze(a.id, 'sslyze-report-dup.json', SSLYZE_JSON);
+          const previewClean = s.previewSslyze(a.id, SSLYZE_CLEAN_JSON);
+          const importClean = s.importSslyze(a.id, 'sslyze-clean.json', SSLYZE_CLEAN_JSON);
+          (window as unknown as Record<string, unknown>).__sslyzeTest = {
+            assessmentId: a.id,
+            preview1,
+            import1,
+            preview2,
+            import2,
+            previewClean,
+            importClean,
+          };
+        }}
+      >
+        sslyze-workflow
       </button>
     </div>
   );
@@ -325,5 +377,145 @@ describe('AppStore (empty start, scoring, Fixed rule, permissions)', () => {
     expect(screen.getByTestId('reconCount').textContent).toBe('0');
     expect(Number(screen.getByTestId('snapshotCount').textContent)).toBe(1);
     expect(screen.getByTestId('activityJson').textContent).toContain('Imported Nuclei report');
+  });
+
+  it('previews and imports SSLyze JSON as Pending findings, deduplicates, preserves raw output, sets pluginId/issueCount, and records zero-finding scans', async () => {
+    await renderHarness();
+    fireEvent.click(screen.getByTestId('sslyze-workflow'));
+
+    const results = (window as unknown as Record<string, unknown>).__sslyzeTest as {
+      assessmentId: string;
+      preview1: { total: number; newCount: number; duplicateCount: number; bySeverity: Record<string, number> };
+      import1: { findingsCreated: number; skipped: number; scanId: string };
+      preview2: { total: number; newCount: number; duplicateCount: number; bySeverity: Record<string, number> };
+      import2: { findingsCreated: number; skipped: number; scanId: string };
+      previewClean: { total: number; newCount: number; duplicateCount: number; bySeverity: Record<string, number> };
+      importClean: { findingsCreated: number; skipped: number; scanId: string };
+    };
+
+    expect(results.preview1).toEqual({
+      total: 9,
+      newCount: 9,
+      duplicateCount: 0,
+      bySeverity: { Critical: 1, High: 6, Medium: 2, Low: 0, Informational: 0 },
+    });
+    expect(results.import1.findingsCreated).toBe(9);
+    expect(results.import1.skipped).toBe(0);
+
+    expect(results.preview2).toEqual({
+      total: 9,
+      newCount: 0,
+      duplicateCount: 9,
+      bySeverity: { Critical: 1, High: 6, Medium: 2, Low: 0, Informational: 0 },
+    });
+    expect(results.import2.findingsCreated).toBe(0);
+    expect(results.import2.skipped).toBe(9);
+
+    expect(results.previewClean).toEqual({
+      total: 0,
+      newCount: 0,
+      duplicateCount: 0,
+      bySeverity: { Critical: 0, High: 0, Medium: 0, Low: 0, Informational: 0 },
+    });
+    expect(results.importClean.findingsCreated).toBe(0);
+    expect(results.importClean.skipped).toBe(0);
+
+    const findings = JSON.parse(screen.getByTestId('findingsJson').textContent ?? '[]') as {
+      id: string;
+      assessmentId: string;
+      status: string;
+      source: string;
+      severity: string;
+      title: string;
+      endpoint: string;
+      pluginId: string;
+      fix: string;
+      evidence: string;
+      ai: string;
+    }[];
+    expect(findings).toHaveLength(9);
+    expect(findings.every((f) => f.assessmentId === results.assessmentId)).toBe(true);
+    expect(findings.every((f) => f.status === 'Pending')).toBe(true);
+    expect(findings.every((f) => f.source === 'SSLyze')).toBe(true);
+    expect(findings.every((f) => f.fix === 'Renew or correct the TLS configuration and retest the endpoint with SSLyze.')).toBe(true);
+    expect(findings.every((f) => f.ai === '')).toBe(true);
+    expect(new Set(findings.map((f) => `${f.endpoint}|${f.pluginId}`)).size).toBe(9);
+
+    const heartbleed = findings.find((f) => f.pluginId === 'heartbleed')!;
+    expect(heartbleed).toMatchObject({
+      title: 'Heartbleed vulnerability detected',
+      severity: 'Critical',
+      endpoint: 'tls.example.com:443',
+    });
+    expect(heartbleed.evidence).toContain('Target: tls.example.com:443');
+    expect(heartbleed.evidence).toContain('Check: heartbleed');
+
+    const weak = findings.find((f) => f.pluginId === 'weak-cipher-suites')!;
+    expect(weak.severity).toBe('High');
+    expect(weak.title).toBe('Weak TLS cipher suites accepted');
+    expect(findings.find((f) => f.pluginId === 'certificate-hostname-mismatch')).toMatchObject({
+      endpoint: 'mismatch.example.com:8443',
+      severity: 'High',
+    });
+    expect(findings.find((f) => f.pluginId === 'tls-1-0-supported')).toMatchObject({
+      endpoint: 'tls.example.com:443',
+      severity: 'Medium',
+    });
+
+    const scans = JSON.parse(screen.getByTestId('scansJson').textContent ?? '[]') as {
+      assessmentId: string;
+      tool: string;
+      status: string;
+      sourceFile: string;
+      issueCount?: number;
+      findingCount: number;
+      alertCount: number;
+      hostCount: number;
+      openPortCount: number;
+      rawOutput: string;
+    }[];
+    expect(scans).toHaveLength(3);
+    const firstScan = scans.find((s) => s.sourceFile === 'sslyze-report.json')!;
+    expect(firstScan).toMatchObject({
+      assessmentId: results.assessmentId,
+      tool: 'SSLyze',
+      status: 'completed',
+      sourceFile: 'sslyze-report.json',
+      issueCount: 9,
+      findingCount: 9,
+      alertCount: 0,
+      hostCount: 2,
+      openPortCount: 0,
+    });
+    expect(firstScan.rawOutput).toBe(SSLYZE_JSON);
+
+    const duplicateScan = scans.find((s) => s.sourceFile === 'sslyze-report-dup.json')!;
+    expect(duplicateScan).toMatchObject({
+      tool: 'SSLyze',
+      status: 'completed',
+      issueCount: 9,
+      findingCount: 0,
+      alertCount: 0,
+      hostCount: 2,
+      openPortCount: 0,
+    });
+    expect(duplicateScan.rawOutput).toBe(SSLYZE_JSON);
+
+    const cleanScan = scans.find((s) => s.sourceFile === 'sslyze-clean.json')!;
+    expect(cleanScan).toMatchObject({
+      tool: 'SSLyze',
+      status: 'completed',
+      issueCount: 0,
+      findingCount: 0,
+      alertCount: 0,
+      hostCount: 1,
+      openPortCount: 0,
+    });
+    expect(cleanScan.rawOutput).toBe(SSLYZE_CLEAN_JSON);
+
+    // A snapshot was appended only for the import that created findings.
+    expect(Number(screen.getByTestId('snapshotCount').textContent)).toBe(1);
+    expect(screen.getByTestId('reconCount').textContent).toBe('0');
+    expect(screen.getByTestId('activityJson').textContent).toContain('Imported SSLyze report');
   });
 });

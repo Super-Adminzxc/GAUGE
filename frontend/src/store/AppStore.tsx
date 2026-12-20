@@ -5,12 +5,15 @@ import { todayISO, timestampNow } from '../lib/time';
 import {
   buildNucleiEvidence,
   dedupeNucleiResults,
+  dedupeSslyzeResults,
   dedupeZapAlerts,
   parseNmapReport,
   parseNucleiReport,
+  parseSslyzeReport,
   parseZapReport,
   type NmapReport,
   type NucleiReport,
+  type SslyzeReport,
   type ZapReport,
 } from '../data/parsers';
 import { emptyWorkspace, repository } from '../data/repository';
@@ -54,6 +57,13 @@ export interface NmapImportPreview {
 }
 
 export interface NucleiImportPreview {
+  total: number;
+  newCount: number;
+  duplicateCount: number;
+  bySeverity: Record<Severity, number>;
+}
+
+export interface SslyzeImportPreview {
   total: number;
   newCount: number;
   duplicateCount: number;
@@ -120,6 +130,8 @@ interface AppStoreValue {
   importNmap: (assessmentId: string, fileName: string, text: string, createFindings: boolean) => ImportResult;
   previewNuclei: (assessmentId: string, text: string) => NucleiImportPreview;
   importNuclei: (assessmentId: string, fileName: string, text: string) => ImportResult;
+  previewSslyze: (assessmentId: string, text: string) => SslyzeImportPreview;
+  importSslyze: (assessmentId: string, fileName: string, text: string) => ImportResult;
 
   createFinding: (assessmentId: string, input: Partial<Finding>) => Finding | null;
   updateFinding: (id: string, patch: Partial<Finding>) => boolean;
@@ -719,6 +731,91 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     return { findingsCreated: created.length, skipped: totalDuplicates, scanId };
   };
 
+  const previewSslyze: AppStoreValue['previewSslyze'] = (assessmentId, text) => {
+    const report: SslyzeReport = parseSslyzeReport(text);
+    const existing = workspaceRef.current.findings.filter((f) => f.assessmentId === assessmentId && f.source === 'SSLyze');
+    const { fresh, duplicates: existingDuplicates } = dedupeSslyzeResults(existing, report.results);
+    const bySeverity: Record<Severity, number> = {
+      Critical: 0,
+      High: 0,
+      Medium: 0,
+      Low: 0,
+      Informational: 0,
+    };
+    for (const r of report.results) {
+      bySeverity[r.severity] += 1;
+    }
+    return {
+      total: report.results.length + report.duplicates,
+      newCount: fresh.length,
+      duplicateCount: report.duplicates + existingDuplicates,
+      bySeverity,
+    };
+  };
+
+  const importSslyze: AppStoreValue['importSslyze'] = (assessmentId, fileName, text) => {
+    const report = parseSslyzeReport(text);
+    const cur = workspaceRef.current;
+    const existing = cur.findings.filter((f) => f.assessmentId === assessmentId && f.source === 'SSLyze');
+    const { fresh, duplicates: existingDuplicates } = dedupeSslyzeResults(existing, report.results);
+    const totalDuplicates = report.duplicates + existingDuplicates;
+    const ids = nextIds('F-', cur.findings, fresh.length);
+    const today = todayISO();
+
+    const created: Finding[] = fresh.map((r, i) => ({
+      id: ids[i],
+      assessmentId,
+      severity: r.severity,
+      status: 'Pending',
+      title: r.title,
+      endpoint: r.endpoint,
+      source: 'SSLyze',
+      date: today,
+      evidence: r.evidence,
+      description: r.description,
+      reference: r.reference,
+      fix: r.fix ?? 'Renew or correct the TLS configuration and retest the endpoint with SSLyze.',
+      ai: '',
+      pluginId: r.ruleId,
+    }));
+
+    const scannedEndpoints = new Set(report.results.map((r) => r.endpoint));
+    const scanId = nextId('S-', cur.scans);
+    const scan: Scan = {
+      id: scanId,
+      assessmentId,
+      targetName: cur.targets.find((t) => t.assessmentId === assessmentId)?.name ?? '—',
+      tool: 'SSLyze',
+      status: 'completed',
+      sourceFile: fileName,
+      importedAt: timestampNow(),
+      alertCount: 0,
+      findingCount: created.length,
+      hostCount: scannedEndpoints.size || 1,
+      openPortCount: 0,
+      issueCount: report.results.length,
+      rawOutput: text,
+    };
+
+    commit((prev) => {
+      let next: Workspace = { ...prev, findings: [...prev.findings, ...created], scans: [scan, ...prev.scans] };
+      if (created.length > 0) next = appendSnapshot(next, assessmentId);
+      next = withActivity(next, 'Imported SSLyze report', fileName);
+      return next;
+    });
+
+    if (report.results.length === 0) {
+      toast('Recorded completed SSLyze scan with 0 results.', 'success');
+    } else {
+      toast(
+        `Imported ${created.length} SSLyze finding${created.length === 1 ? '' : 's'} (${totalDuplicates} duplicate${totalDuplicates === 1 ? '' : 's'} skipped).`,
+        'success',
+      );
+    }
+
+    return { findingsCreated: created.length, skipped: totalDuplicates, scanId };
+  };
+
   /* ------------------------------- findings ------------------------------ */
 
   const createFinding: AppStoreValue['createFinding'] = (assessmentId, input) => {
@@ -1094,6 +1191,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     importNmap,
     previewNuclei,
     importNuclei,
+    previewSslyze,
+    importSslyze,
     createFinding,
     updateFinding,
     deleteFinding,

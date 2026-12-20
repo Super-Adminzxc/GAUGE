@@ -291,7 +291,7 @@ function ScansTab({ assessment }: { assessment: Assessment }) {
         <span className="mono">
           {s.tool === 'OWASP ZAP'
             ? `${s.alertCount} alerts · ${s.findingCount} findings`
-            : s.tool === 'Nuclei'
+            : s.tool === 'Nuclei' || s.tool === 'SSLyze'
               ? `${s.issueCount ?? s.findingCount} results · ${s.findingCount} findings`
               : `${s.hostCount} hosts · ${s.openPortCount} open ports`}
         </span>
