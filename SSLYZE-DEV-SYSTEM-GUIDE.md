@@ -45,7 +45,7 @@ Add the SSLyze card **immediately after the Nuclei `<section>` and before the cl
     <div><dt>Last import</dt><dd className="mono">{lastImport(sslyzeScans)}</dd></div>
     <div><dt>Results</dt><dd className="mono">{sslyzeScans.reduce((n, s) => n + (s.issueCount ?? 0), 0)}</dd></div>
   </dl>
-  <p className="muted mono hint">sslyze --json_out report.json --regular &lt;authorized host&gt;:443</p>
+  <p className="muted mono hint">sslyze --json_out report.json --certinfo --tlsv1_2 --tlsv1_3 &lt;authorized host&gt;:443</p>
   <div className="verdict-actions">
     <button type="button" className="btn btn-primary" onClick={() => setImportTool('SSLyze')}>
       <FileJson size={16} aria-hidden="true" /> Import SSLyze JSON
@@ -211,7 +211,7 @@ SSLyze import does **not** modify recon in this task. Do not invent an `endpoint
 1. **Explicit human authorization.** Require `confirm_authorized` on every scan. The UI must require the checkbox "I am authorized to test this target and have permission to run this scan." A boolean in a JSON body is not proof of authorization; it must come from a real user action.
 2. **Server-side scope enforcement.** Re-run `ScanScopeValidator` in Laravel. Never trust frontend checks, `assessment_id`, `target_id`, or client-provided target scope. The authoritative scope still lives in the frontend today; be honest about that limitation.
 3. **One authorized URL only.** Scan only the single validated HTTP(S) URL. Never pass target lists, IP ranges, CIDRs, ASNs, host files, or arbitrary input files to SSLyze. Do not scan discovered hosts or follow redirects to new targets.
-4. **Fixed TLS profile.** Do not expose a profile selector that can widen scan scope. Use only the fixed, bounded `--regular` TLS configuration scan. Never expose arbitrary SSLyze flags, extra targets, proxy options, or plugin lists from the request.
+4. **Fixed TLS profile.** Do not expose a profile selector that can widen scan scope. Use only the fixed, bounded SSLyze 7 TLS scan flag list (the legacy `--regular` shortcut was removed in SSLyze 5.0). Never expose arbitrary SSLyze flags, extra targets, proxy options, or plugin lists from the request.
 5. **No intrusive mode in this task.** SSLyze performs TLS handshakes and bounded protocol/certificate checks; do not add web-content fuzzing, brute force, credential testing, or arbitrary HTTP requests. Keep the profile TLS-focused.
 6. **Private target policy.** Add a separate `SSLYZE_ALLOW_PRIVATE` setting and pass its policy key to `ScanScopeValidator`. Do not silently reuse `ZAP_ALLOW_PRIVATE`, `NUCLEI_ALLOW_PRIVATE`, or any other scanner policy. Private, loopback, link-local, and reserved targets are blocked unless explicitly enabled for development.
 7. **No credentials, headers, cookies, or proxies.** Do not accept custom headers, cookies, basic-auth, client certificates, proxies, or environment variables from the request. SSLyze runs unauthenticated. Reject URLs with embedded credentials, query strings, or fragments in logs; log only scheme + host + port.
@@ -427,7 +427,7 @@ Resolve `SslyzeScanner`, run it, and return a non-zero exit code when the scanne
 $arguments = [
     $sslyzePath,
     '--json_out', $reportPath,
-    '--regular',
+    ...self::SCAN_FLAGS,
     $target,
 ];
 ```
@@ -766,7 +766,7 @@ Update `Scanners.tsx`:
 - Extend `Tool` to include `'SSLyze'`.
 - `accept` for SSLyze: `.json,application/json`.
 - Title: "Import SSLyze JSON".
-- Add hint text: `sslyze --json_out report.json --regular <authorized host>:443`.
+- Add hint text: `sslyze --json_out report.json --certinfo --tlsv1_2 --tlsv1_3 <authorized host>:443`.
 - On file load:
   - reject empty files with "That file is empty.";
   - call `previewSslyze(selectedAssessment?.id ?? '', text)`.
@@ -853,7 +853,7 @@ Add feature tests mirroring the Nuclei tests.
 
 `SslyzeScannerTest.php` using a fake executable, like `NucleiScannerTest`:
 
-- builds the exact safe argv: executable, `--json_out`, report path, `--regular`, `host:port`;
+- builds the exact safe argv: executable, `--json_out`, report path, the fixed SSLyze 7 scan flags, `host:port`;
 - rejects URLs with embedded credentials, invalid hosts/ports, spaces, shell metacharacters, and leading `-`;
 - derives `host:port` correctly for HTTPS default 443, HTTP default 80, explicit ports, and IPv6;
 - succeeds on a valid SSLyze JSON report and preserves bytes unchanged;
@@ -964,7 +964,7 @@ Use only a target you are explicitly authorized to test.
 - SSLyze JSON import works offline and creates Pending findings from real SSLyze output.
 - Live SSLyze scanning works when the CLI executable is installed; otherwise the scan attempt fails clearly and import remains available.
 - The dialog never preemptively claims SSLyze is unavailable before a scan is attempted; it shows the unavailable message only after an actual failure.
-- Only the single authorized host:port target is scanned with the fixed `--regular` TLS profile, bounded timeout, and no arbitrary flags.
+- Only the single authorized host:port target is scanned with the fixed SSLyze 7 TLS scan flags, bounded timeout, and no arbitrary flags.
 - Private targets, credentials, proxies, extra targets, and user-supplied flags are blocked.
 - Reports are preserved only when complete and valid; failures never expose partial output.
 - A completed zero-finding scan is represented honestly and does not fabricate findings.

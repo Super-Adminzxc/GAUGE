@@ -151,7 +151,7 @@ describe('Scanners page (Nuclei and SSLyze integration)', () => {
 
     expect(screen.getByRole('heading', { name: 'Import SSLyze JSON' })).toBeTruthy();
     expect(within(screen.getByRole('dialog')).getByText(
-      'sslyze --json_out report.json --regular <authorized host>:443',
+      'sslyze --json_out report.json --certinfo --tlsv1_2 --tlsv1_3 <authorized host>:443',
     )).toBeTruthy();
 
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;

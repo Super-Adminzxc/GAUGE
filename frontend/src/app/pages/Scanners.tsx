@@ -247,7 +247,7 @@ export function Scanners() {
             <div><dt>Last import</dt><dd className="mono">{lastImport(sslyzeScans)}</dd></div>
             <div><dt>Results</dt><dd className="mono">{sslyzeScans.reduce((n, s) => n + (s.issueCount ?? 0), 0)}</dd></div>
           </dl>
-          <p className="muted mono hint">sslyze --json_out report.json --regular &lt;authorized host&gt;:443</p>
+          <p className="muted mono hint">sslyze --json_out report.json --certinfo --tlsv1_2 --tlsv1_3 &lt;authorized host&gt;:443</p>
           <div className="verdict-actions">
             <button type="button" className="btn btn-primary" onClick={() => setImportTool('SSLyze')}>
               <FileJson size={16} aria-hidden="true" /> Import SSLyze JSON
@@ -555,7 +555,7 @@ function ImportModal({
         ) : null}
 
         {tool === 'SSLyze' ? (
-          <p className="muted mono hint">sslyze --json_out report.json --regular &lt;authorized host&gt;:443</p>
+          <p className="muted mono hint">sslyze --json_out report.json --certinfo --tlsv1_2 --tlsv1_3 &lt;authorized host&gt;:443</p>
         ) : null}
 
         <div className="dropzone" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onClick={() => inputRef.current?.click()}>

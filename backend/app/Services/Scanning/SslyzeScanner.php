@@ -12,12 +12,38 @@ use Throwable;
  * Runs a bounded, fixed-profile SSLyze TLS configuration scan against a single
  * authorized HTTP(S) host:port target.
  *
- * Only the fixed `--regular` profile is used. Every argument is passed as a
- * separate argv entry to Symfony Process; no shell concatenation or
+ * Only the fixed scan flag list below is used. It replaces the legacy
+ * `--regular` shortcut, which SSLyze removed in 5.0. Every argument is passed
+ * as a separate argv entry to Symfony Process; no shell concatenation or
  * user-controlled flags are ever permitted.
  */
 class SslyzeScanner
 {
+    /**
+     * Fixed SSLyze 7 scan commands equivalent to the legacy `--regular`
+     * profile plus TLS 1.3 early data. Covers every check the parser reads.
+     *
+     * @var list<string>
+     */
+    private const SCAN_FLAGS = [
+        '--certinfo',
+        '--sslv2',
+        '--sslv3',
+        '--tlsv1',
+        '--tlsv1_1',
+        '--tlsv1_2',
+        '--tlsv1_3',
+        '--compression',
+        '--early_data',
+        '--openssl_ccs',
+        '--heartbleed',
+        '--robot',
+        '--reneg',
+        '--resum',
+        '--fallback',
+        '--supported_groups',
+    ];
+
     public function __construct(private readonly SslyzeScanStore $store) {}
 
     /**
@@ -77,8 +103,9 @@ class SslyzeScanner
 
             $arguments = [
                 $sslyzePath,
-                '--json_out', $reportPath,
-                '--regular',
+                '--json_out',
+                $reportPath,
+                ...self::SCAN_FLAGS,
                 $url['target'],
             ];
 
@@ -92,8 +119,9 @@ class SslyzeScanner
             $this->store->appendLog(
                 $id,
                 sprintf(
-                    'Starting SSLyze: %s --json_out report.json --regular %s',
+                    'Starting SSLyze: %s --json_out report.json %s %s',
                     basename($sslyzePath),
+                    implode(' ', self::SCAN_FLAGS),
                     $url['target'],
                 ),
             );

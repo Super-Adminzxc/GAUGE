@@ -59,14 +59,30 @@ class SslyzeScannerTest extends TestCase
         $this->assertTrue($scanner->run($id));
 
         $reportPath = storage_path('app/sslyze-runs/'.$id).DIRECTORY_SEPARATOR.'report.json';
-        $this->assertSame([
+        $expectedArguments = [
             realpath($this->fakeExecutable),
             '--json_out',
             $reportPath,
-            '--regular',
+            '--certinfo',
+            '--sslv2',
+            '--sslv3',
+            '--tlsv1',
+            '--tlsv1_1',
+            '--tlsv1_2',
+            '--tlsv1_3',
+            '--compression',
+            '--early_data',
+            '--openssl_ccs',
+            '--heartbleed',
+            '--robot',
+            '--reneg',
+            '--resum',
+            '--fallback',
+            '--supported_groups',
             'tls.example.com:443',
-        ], $scanner->captured);
-        $this->assertCount(5, $scanner->captured);
+        ];
+        $this->assertSame($expectedArguments, $scanner->captured);
+        $this->assertCount(20, $scanner->captured);
 
         foreach (['--targets_in', '-p', '--http_headers', '--http_cookies', '--http_user_agent', '--proxy', '--cert', '--key', '--json_out_single', '--quiet', '--verbose', '--mozilla_config', '--slow_connection', '--starttls'] as $forbidden) {
             $this->assertNotContains($forbidden, $scanner->captured);
@@ -98,7 +114,9 @@ class SslyzeScannerTest extends TestCase
 
         $combinedLog = implode("\n", $status['log'])."\n".(string) $this->store->disk()->get($id.'/sslyze.log');
         $this->assertStringContainsString('https://tls.example.com:443', $combinedLog);
-        $this->assertStringContainsString('--regular tls.example.com:443', $combinedLog);
+        $this->assertStringContainsString('--certinfo', $combinedLog);
+        $this->assertStringContainsString('tls.example.com:443', $combinedLog);
+        $this->assertStringNotContainsString('--regular', $combinedLog);
 
         $this->assertDirectoryDoesNotExist(storage_path('app/sslyze-runs/'.$id));
         $this->assertLockIsFree();
@@ -120,7 +138,8 @@ class SslyzeScannerTest extends TestCase
             $id = $this->job($url);
 
             $this->assertTrue($scanner->run($id), "Expected success for {$url}");
-            $this->assertSame($expectedTarget, $scanner->captured[4] ?? null, "Unexpected SSLyze target for {$url}");
+            $captured = $scanner->captured;
+            $this->assertSame($expectedTarget, $captured[array_key_last($captured)] ?? null, "Unexpected SSLyze target for {$url}");
 
             $status = $this->store->status($id);
             $this->assertNotNull($status);
