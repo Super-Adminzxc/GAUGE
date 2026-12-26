@@ -43,6 +43,13 @@ export function scoreBand(score: number): ScoreBand {
   return 'At risk';
 }
 
+/** Band colors matching the gauge's value-based tone (<70 danger, 70-89 medium, 90-100 good). */
+export const BAND_TONES: Record<ScoreBand, string> = {
+  Strong: 'var(--good)',
+  'Needs attention': 'var(--medium)',
+  'At risk': 'var(--danger)',
+};
+
 export type ScoreTone = 'good' | 'accent' | 'danger';
 
 export function scoreTone(score: number): ScoreTone {

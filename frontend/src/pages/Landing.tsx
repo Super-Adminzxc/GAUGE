@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { HeroGauge } from '../components/HeroGauge';
+import { HeroScore } from '../components/HeroScore';
+import type { HeroScoreHandle } from '../components/HeroScore';
 import { HeroTitle } from '../components/HeroTitle';
 import { LandingNavbar } from '../components/LandingNavbar';
 import { FaqAccordion } from '../components/FaqAccordion';
@@ -8,18 +10,12 @@ import { CapabilityIcon } from '../components/CapabilityIcon';
 import { Reveal } from '../components/Reveal';
 import { Logo } from '../components/Logo';
 import { useSession } from '../auth/SessionContext';
-import { scoreBand, SEVERITY_WEIGHTS } from '../lib/scoring';
+import { BAND_TONES, SEVERITY_WEIGHTS } from '../lib/scoring';
 import type { ScoreBand } from '../lib/scoring';
 
 // Default posture when no preset is selected. Landing is a pure design:
 // a literal value, nothing pulled in from inside data or computed from findings.
 const SAMPLE_SCORE = 99;
-
-const BAND_TONES: Record<ScoreBand, string> = {
-  Strong: 'var(--good)',
-  'Needs attention': 'var(--medium)',
-  'At risk': 'var(--danger)',
-};
 
 const BAND_CLASSES: Record<ScoreBand, string> = {
   Strong: 'gauge-preset-strong',
@@ -182,6 +178,8 @@ export function Landing() {
   const [selectedPreset, setSelectedPreset] = useState<{ band: ScoreBand; score: number } | null>(null);
   const gaugeScore = selectedPreset ? selectedPreset.score : SAMPLE_SCORE;
   const gaugeTone = selectedPreset ? BAND_TONES[selectedPreset.band] : 'var(--accent)';
+  // Live readout target: idle frames update only the small HeroScore component.
+  const heroScoreRef = useRef<HeroScoreHandle>(null);
 
   return (
     <>
@@ -207,19 +205,12 @@ export function Landing() {
           </div>
 
           <div className="hero-gauge">
-            <HeroGauge score={gaugeScore} tone={gaugeTone} />
-            <div className="hero-score">
-              <span className="hero-score-value" aria-live="polite">
-                {gaugeScore}
-              </span>
-              <span className="hero-score-meta">
-                / 100 posture ·{' '}
-                {/* Band word matches the gauge's own color. */}
-                <span className="hero-score-band" style={{ color: gaugeTone }}>
-                  {scoreBand(gaugeScore)}
-                </span>
-              </span>
-            </div>
+            <HeroGauge
+              score={gaugeScore}
+              tone={gaugeTone}
+              onIdleFrame={(value) => heroScoreRef.current?.setIdleValue(value)}
+            />
+            <HeroScore ref={heroScoreRef} score={gaugeScore} tone={gaugeTone} />
             <fieldset className="gauge-presets">
               <legend className="sr-only">Choose a sample posture score</legend>
               {GAUGE_PRESETS.map((preset) => {
